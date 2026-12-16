@@ -34,11 +34,15 @@ import (
 	"strings"
 
 	"github.com/BrandonDedolph/core-lib/ghrelease"
+	"github.com/BrandonDedolph/core-lib/version"
 )
 
-// The two programs a release carries, by the stem of their asset names.
+// The programs, by the stem of their asset names. A front end's release
+// carries the front end and the core CLI built for it; core-lib's own
+// release carries the standalone CLI alone.
 const (
 	App = "core-app"
+	TUI = "core-tui"
 	CLI = "core"
 )
 
@@ -406,8 +410,8 @@ func CleanOld(dir string) []string {
 	return gone
 }
 
-// Sibling is the other program of the pair beside exe, if it is there:
-// for the app, core(.exe); for the CLI, core-app(.exe).
+// Sibling is the program prog beside exe, if it is there: for a front
+// end, core(.exe); for a bundled CLI, its front end.
 func Sibling(goos, exe, prog string) (string, bool) {
 	name := prog
 	if goos == "windows" {
@@ -454,16 +458,29 @@ func Relaunch(exe string, args []string) error {
 }
 
 // Targets is what an update of the program self, running from exe,
-// replaces: exe itself, and the other program of the pair when it is
-// beside it (the app's core.exe, the CLI's core-app.exe).
+// replaces: exe itself, and its partner when it is beside it — a front
+// end's core(.exe), or the front end a bundled CLI was built for.
 func Targets(goos, exe, self string) []Target {
 	ts := []Target{{Prog: self, Path: exe}}
-	other := App
-	if self == App {
-		other = CLI
-	}
-	if p, ok := Sibling(goos, exe, other); ok {
-		ts = append(ts, Target{Prog: other, Path: p})
+	if other := Partner(self, version.Product); other != "" {
+		if p, ok := Sibling(goos, exe, other); ok {
+			ts = append(ts, Target{Prog: other, Path: p})
+		}
 	}
 	return ts
+}
+
+// Partner is the program released beside self. For a front end it is the
+// CLI. For the CLI it is front, the front end it was built for
+// (version.Product, stamped at build time); the standalone CLI, whose
+// Product is its own name, has none — core-lib's release carries no front
+// end to update it with.
+func Partner(self, front string) string {
+	if self != CLI {
+		return CLI
+	}
+	if front == "" || front == CLI {
+		return ""
+	}
+	return front
 }

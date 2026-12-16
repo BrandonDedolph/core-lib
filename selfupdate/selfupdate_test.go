@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/BrandonDedolph/core-lib/version"
+
 	"github.com/BrandonDedolph/core-lib/ghrelease"
 )
 
@@ -457,9 +459,12 @@ func TestSibling(t *testing.T) {
 }
 
 func TestTargets(t *testing.T) {
+	prev := version.Product
+	t.Cleanup(func() { version.Product = prev })
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "core-app.exe")
 	os.WriteFile(exe, nil, 0o755)
+	version.Product = App
 	if got := Targets("windows", exe, App); !reflect.DeepEqual(got, []Target{{App, exe}}) {
 		t.Errorf("alone: %v", got)
 	}
@@ -470,5 +475,18 @@ func TestTargets(t *testing.T) {
 	}
 	if got := Targets("windows", cli, CLI); !reflect.DeepEqual(got, []Target{{CLI, cli}, {App, exe}}) {
 		t.Errorf("from the CLI: %v", got)
+	}
+	// core-tui's bundled CLI updates core-tui, not a core-app that
+	// happens to sit in the same folder.
+	tui := filepath.Join(dir, "core-tui.exe")
+	os.WriteFile(tui, nil, 0o755)
+	version.Product = TUI
+	if got := Targets("windows", cli, CLI); !reflect.DeepEqual(got, []Target{{CLI, cli}, {TUI, tui}}) {
+		t.Errorf("core-tui's CLI: %v", got)
+	}
+	// The standalone CLI has no partner, whatever is beside it.
+	version.Product = CLI
+	if got := Targets("windows", cli, CLI); !reflect.DeepEqual(got, []Target{{CLI, cli}}) {
+		t.Errorf("standalone CLI: %v", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BrandonDedolph/core-lib/ghrelease"
 	"github.com/BrandonDedolph/core-lib/selfupdate"
+	"github.com/BrandonDedolph/core-lib/version"
 )
 
 // The program's own update: the release's binaries for this computer,
@@ -36,7 +37,7 @@ func (b *RealBackend) UpdateApp(ctx context.Context, tag string, emit func(Event
 	if err != nil {
 		return "", err
 	}
-	targets := selfupdate.Targets(goos, exe, selfupdate.App)
+	targets := selfupdate.Targets(goos, exe, version.Product)
 	last := -1
 	upd := &selfupdate.Updater{
 		Client: c, GOOS: goos,

@@ -27,10 +27,11 @@ func selfUpdateBench(t *testing.T, running, tag, appSum, cliSum string) (g *fake
 	os.WriteFile(filepath.Join(dir, cliName), []byte("old core"), 0o755)
 	os.WriteFile(filepath.Join(dir, appName), []byte("old core-app"), 0o755)
 
-	prevExe, prevVer := selfExecutable, version.Version
+	// the bundled CLI, as core-app's build stamps it
+	prevExe, prevVer, prevProd := selfExecutable, version.Version, version.Product
 	selfExecutable = func() (string, error) { return filepath.Join(dir, cliName), nil }
-	version.Version = running
-	t.Cleanup(func() { selfExecutable, version.Version = prevExe, prevVer })
+	version.Version, version.Product = running, selfupdate.App
+	t.Cleanup(func() { selfExecutable, version.Version, version.Product = prevExe, prevVer, prevProd })
 
 	var assets []ghrelease.Asset
 	for prog, sum := range map[string]string{selfupdate.App: appSum, selfupdate.CLI: cliSum} {
