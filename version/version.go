@@ -1,6 +1,7 @@
 // Package version exposes the build version and the identity of the program
 // linking core-lib: each front end (core, core-app, core-tui) sets Product and
-// Repo in its main before doing anything else.
+// Repo before anything reads them: in an init() of a package its main links
+// (core-desktop-app's internal/identity), so its tests see them too.
 //
 // At build time the linker stamps these via -ldflags. Without
 // stamping the strings remain "(devel)" and "unknown".

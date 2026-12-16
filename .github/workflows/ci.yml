@@ -1,0 +1,66 @@
+# CI for core-lib, the host engine core-desktop-app and core-tui both link.
+#
+# The firmware-parity tests (testutil) check this module's byte layouts
+# against core-firmware's C and Python, and they live here now: they SKIP
+# without CORE_REPO, so CORE_REQUIRE_PARITY=1 makes a skip a failure.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CORE_REPO: ${{ github.workspace }}/_core-firmware
+      CORE_REQUIRE_PARITY: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      # The leading underscore keeps it out of `go ... ./...`.
+      - name: Check out core-firmware for the parity tests
+        uses: actions/checkout@v4
+        with:
+          repository: BrandonDedolph/core-firmware
+          ref: main
+          path: _core-firmware
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.10"
+          cache-dependency-path: go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "these files are not gofmt-clean:" >&2
+            echo "$unformatted" >&2
+            gofmt -d .
+            exit 1
+          fi
+
+      # libasound2-dev: player's oto backend is cgo against ALSA. ffmpeg:
+      # the parity tests read files through ffprobe.
+      - name: Install build and parity dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config ffmpeg
+
+      - run: go build ./...
+      - run: go vet ./...
+      - name: Test
+        run: go test -tags noaudio ./...
+
+      # Pure Go apart from the player: every target a front end ships.
+      - name: Cross-compile
+        run: |
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -tags noaudio ./... || exit 1
+          done
