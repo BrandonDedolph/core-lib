@@ -1,0 +1,49 @@
+# Release: on a v* tag, build the `core` CLI for every platform, write a
+# <name>.sha256 beside each (selfupdate verifies against it), and attach
+# them to the GitHub release for that tag once it exists. The notes are
+# CHANGELOG.md's section, published by hand (RELEASING.md).
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.10"
+          cache-dependency-path: go.sum
+      - name: Build
+        run: |
+          VERSION=$(git describe --tags --always --dirty --match 'v[0-9]*')
+          COMMIT=$(git rev-parse --short HEAD)
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          V=github.com/BrandonDedolph/core-lib/version
+          LDFLAGS="-s -w -X $V.Version=$VERSION -X $V.Commit=$COMMIT -X $V.Date=$DATE"
+          mkdir dist
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${t%/*}; arch=${t#*/}; name=core-$os-$arch
+            [ "$os" = windows ] && name=$name.exe
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o dist/$name ./cmd/core
+            (cd dist && sha256sum $name > $name.sha256)
+          done
+          ./dist/core-linux-amd64 --version
+      - name: Wait for the release, then attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 60); do
+            gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

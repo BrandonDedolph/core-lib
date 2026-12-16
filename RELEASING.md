@@ -11,6 +11,9 @@
    gh release create vX.Y.Z --title "core-lib vX.Y.Z" --notes-file /tmp/notes.md
    ```
 
+   `.github/workflows/release.yml` builds the five `core` CLI binaries from the tag, with a
+   `.sha256` beside each, and attaches them once the release exists.
+
 3. Move each front end onto it, in its own PR: `go get github.com/BrandonDedolph/core-lib@vX.Y.Z
    && go mod tidy`, and a line in that front end's changelog.
 

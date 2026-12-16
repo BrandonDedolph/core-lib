@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	_ "github.com/BrandonDedolph/core-desktop-app/internal/identity"
 	"path/filepath"
 	"runtime"
 	"strings"

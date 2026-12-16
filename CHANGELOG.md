@@ -19,6 +19,10 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
   `Workflows` — every job a button starts (Refresh, sync with its preview, Sync and remove, Update,
   Flash, Install, Backup, Eject, Rename, the library scan, Fix and Undo) — asking its questions
   through an `Asker`. `Sequencer` folds results into the model and says what runs next.
+- **The `core` command line lives here** (`cmd/core`, the `cli` package, history kept): it is
+  the engine's own front end and the helper the window and the terminal run for an elevated
+  write. Each release carries `core-<os>-<arch>` with a `.sha256`; core-desktop-app keeps
+  shipping a `core` beside `core-app`, built from the core-lib version it pins.
 - **The write gate is shared.** The identity card, the check that the flasher is asking about the
   iPod that was identified, and the refusal of untested hardware are decided in `session`, once.
 - **CI runs the firmware-parity tests** against core-firmware's `main`, and a skip is a failure.

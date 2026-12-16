@@ -3,7 +3,8 @@
 The shared host-side engine for [Core](https://github.com/BrandonDedolph/core-firmware), the
 from-scratch iPod Video 5G/5.5G firmware. Every front end links it directly:
 
-- [core-desktop-app](https://github.com/BrandonDedolph/core-desktop-app): `core` (CLI) and `core-app` (the window)
+- `core` (the command line), in this repository: `go build ./cmd/core`
+- [core-desktop-app](https://github.com/BrandonDedolph/core-desktop-app): `core-app` (the window)
 - [core-tui](https://github.com/BrandonDedolph/core-tui): `core-tui` (the terminal UI)
 
 Change behaviour here once and every front end gets it.
@@ -19,7 +20,9 @@ Change behaviour here once and every front end gets it.
 | `flac`, `id3` | tag readers and writers |
 | `artfetch`, `ghrelease`, `selfupdate` | cover art, GitHub releases, self-update |
 | `doctor`, `eject`, `player` | read-only checks, safe eject, the preview player |
-| `version` | build stamp plus `Product`/`Repo`, which each front end sets in `main` |
+| `version` | build stamp plus `Product`/`Repo` (who is running, and where its updates come from) |
+| `session` | the model, jobs and workflows every front end drives |
+| `cli`, `cmd/core` | `core`, the command line: one subcommand per job, and the elevated helper for writes |
 
 The safety checklist for the write path is in `fwpart/doc.go`.
 

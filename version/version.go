@@ -23,11 +23,15 @@ var (
 	Date = "unknown"
 
 	// Product names the program in the User-Agent the cover-art lookups
-	// send ("core-app", "core-tui").
-	Product = "core-lib"
+	// send ("core", "core-app", "core-tui"). The default is the CLI,
+	// cmd/core, which lives in this repository.
+	Product = "core"
 
 	// Repo is the owner/name of the repository the program's own releases
-	// come from: the "is there a newer version?" check reads it.
+	// come from: the "is there a newer version?" check and self-update read
+	// it. A front end that bundles cmd/core stamps both with -X (core-app's
+	// release builds core with Repo=BrandonDedolph/core-desktop-app), so
+	// the bundled CLI updates with the program it came with.
 	Repo = "BrandonDedolph/core-lib"
 )
 
