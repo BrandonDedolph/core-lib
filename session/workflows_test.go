@@ -288,3 +288,39 @@ func TestEventOrderEjectsAfterSync(t *testing.T) {
 		t.Errorf("next = %v", next)
 	}
 }
+
+type appBackend struct {
+	Backend
+	updated []string
+}
+
+func (b *appBackend) UpdateApp(_ context.Context, tag string, _ func(Event)) (string, error) {
+	b.updated = append(b.updated, tag)
+	return "/opt/core/new-binary", nil
+}
+
+func TestUpdateAppAsksThenHandsBackTheNewFile(t *testing.T) {
+	if task := (&Workflows{}).UpdateApp(""); task.Run != nil {
+		t.Fatal("an update with no tag should not run")
+	}
+	be := &appBackend{}
+	w := &Workflows{Backend: be, Ask: &asker{reply: cancel}}
+	if rs, err := runCollect(t, w.UpdateApp("v9.9.9")); err != nil || len(rs) != 0 || len(be.updated) != 0 {
+		t.Fatalf("cancelled: err %v, results %v, downloads %v", err, rs, be.updated)
+	}
+	w.Ask = &asker{reply: yes}
+	rs, err := runCollect(t, w.UpdateApp("v9.9.9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ResultAppUpdated{Tag: "v9.9.9", Exe: "/opt/core/new-binary"}
+	if len(rs) != 1 || rs[0] != want {
+		t.Fatalf("results %v, want %v", rs, want)
+	}
+	st := &State{NewerApp: "v9.9.9"}
+	var seq Sequencer
+	seq.Apply(st, &Config{}, rs[0], time.Now())
+	if st.Relaunch != want.Exe || st.NewerApp != "" {
+		t.Errorf("after apply: Relaunch %q NewerApp %q", st.Relaunch, st.NewerApp)
+	}
+}

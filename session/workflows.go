@@ -97,6 +97,9 @@ type (
 	}
 	ResultFix  struct{ Res *librarian.Result }
 	ResultUndo struct{ Rep *organizer.UndoReport }
+	// ResultAppUpdated: the program was replaced by Tag; Exe is the new
+	// file, to start in place of this one.
+	ResultAppUpdated struct{ Tag, Exe string }
 )
 
 // publish sends a result down the job's own event stream, so it reaches
@@ -729,5 +732,30 @@ func (w *Workflows) undoJob(journal string) Job {
 				"album that had none is not undone (`core art --remove` takes a picture back out)"})
 		}
 		return err
+	}
+}
+
+func (w *Workflows) appUpdateJob(tag string) Job {
+	return func(ctx context.Context, emit func(Event)) error {
+		q := &Question{
+			Title: "Update " + version.Product + "?",
+			Body:  "It downloads " + tag + ", replaces this program and the core beside it, and restarts.",
+			OK:    "Update",
+		}
+		answer, err := w.ask(ctx, q)
+		if err != nil {
+			return err
+		}
+		if !q.Yes(answer) {
+			emit(Event{Kind: EventLog, Text: "app update: cancelled; nothing was downloaded"})
+			return nil
+		}
+		exe, err := w.Backend.UpdateApp(ctx, tag, emit)
+		if err != nil {
+			return fmt.Errorf("%w — the program was left as it was", err)
+		}
+		emit(Event{Kind: EventLog, Text: "updated to " + tag + "; restarting"})
+		publish(emit, ResultAppUpdated{Tag: tag, Exe: exe})
+		return nil
 	}
 }

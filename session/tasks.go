@@ -106,3 +106,14 @@ func (w *Workflows) Undo(journal string) Task {
 	}
 	return Task{Kind: JobUndoFix, Run: w.undoJob(journal)}
 }
+
+// UpdateApp replaces the running program, and the core beside it, with the
+// release tag: one question, then download, verify and swap. It does not
+// restart: the result names the new file and the front end starts it in
+// whatever way leaves its window or terminal tidy.
+func (w *Workflows) UpdateApp(tag string) Task {
+	if tag == "" {
+		return None("no newer release to update to")
+	}
+	return Task{Kind: JobAppUpdate, Run: w.appUpdateJob(tag)}
+}

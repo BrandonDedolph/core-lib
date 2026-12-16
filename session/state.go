@@ -398,6 +398,9 @@ type State struct {
 	// build (ghrelease.AppNewer), found by the launch check; empty when
 	// there is none or this is a developer build.
 	NewerApp, NewerAppURL string
+	// Relaunch is the program file an app update swapped in: the front
+	// end starts it in place of itself once the update job ends.
+	Relaunch string
 	Job                   *JobStatus
 	Log                   []string
 

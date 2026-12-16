@@ -70,6 +70,9 @@ func (q *Sequencer) Apply(st *State, cfg *Config, r any, now time.Time) []Next {
 		st.Backups = r.Backups
 	case ResultApp:
 		st.NewerApp, st.NewerAppURL = r.Tag, r.URL
+	case ResultAppUpdated:
+		st.NewerApp, st.NewerAppURL = "", ""
+		st.Relaunch = r.Exe
 	case ResultRenamed:
 		st.Device.Name, st.Device.Label = r.Name, r.Label
 		cfg.SetName(r.Serial, r.Name)

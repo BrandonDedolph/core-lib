@@ -17,7 +17,8 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
 - **`session`**: what a front end is, minus the drawing. The model (`State`, `Event`), the
   one-job-at-a-time `Runner`, the `Backend` with `RealBackend` over the packages above, and
   `Workflows` — every job a button starts (Refresh, sync with its preview, Sync and remove, Update,
-  Flash, Install, Backup, Eject, Rename, the library scan, Fix and Undo) — asking its questions
+  Flash, Install, Backup, Eject, Rename, the library scan, Fix, Undo and updating the program
+  itself) — asking its questions
   through an `Asker`. `Sequencer` folds results into the model and says what runs next.
 - **The `core` command line lives here** (`cmd/core`, the `cli` package, history kept): it is
   the engine's own front end and the helper the window and the terminal run for an elevated
