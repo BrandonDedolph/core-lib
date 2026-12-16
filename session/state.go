@@ -401,8 +401,8 @@ type State struct {
 	// Relaunch is the program file an app update swapped in: the front
 	// end starts it in place of itself once the update job ends.
 	Relaunch string
-	Job                   *JobStatus
-	Log                   []string
+	Job      *JobStatus
+	Log      []string
 
 	// Tab is which of the three screens the body shows.
 	Tab Tab
