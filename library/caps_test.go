@@ -13,10 +13,22 @@ import (
 // numbers. This is the test that keeps the copy honest.
 func TestCapsMatchTheFirmware(t *testing.T) {
 	repo := repoRoot(t)
-	mainC := filepath.Join(repo, "core", "kernel", "main.c")
-	src, err := os.ReadFile(mainC)
-	if err != nil {
-		t.Fatalf("read %s: %v", mainC, err)
+	// The caps live in core/app/library.h since the firmware's library went
+	// private (core-firmware #112); older trees have them in main.c.
+	var src []byte
+	var where []string
+	for _, rel := range []string{"core/app/library.h", "core/kernel/main.c"} {
+		f := filepath.Join(repo, filepath.FromSlash(rel))
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		src = append(src, b...)
+		src = append(src, '\n')
+		where = append(where, f)
+	}
+	if len(where) == 0 {
+		t.Fatalf("neither core/app/library.h nor core/kernel/main.c is in %s", repo)
 	}
 	for _, c := range []struct {
 		define string
@@ -29,7 +41,7 @@ func TestCapsMatchTheFirmware(t *testing.T) {
 		re := regexp.MustCompile(`(?m)^#define\s+` + c.define + `\s+(\d+)`)
 		m := re.FindSubmatch(src)
 		if m == nil {
-			t.Errorf("%s is not #defined in %s any more — the cap check is blind", c.define, mainC)
+			t.Errorf("%s is not #defined in %v any more — the cap check is blind", c.define, where)
 			continue
 		}
 		if got := atoi(string(m[1])); got != c.go_ {
