@@ -94,6 +94,17 @@ type Options struct {
 	MP3Meta func(path string) (*id3.Meta, error)
 }
 
+// withDefaults fills the readers a caller left nil.
+func (o Options) withDefaults() Options {
+	if o.Meta == nil {
+		o.Meta = flac.ReadFile
+	}
+	if o.MP3Meta == nil {
+		o.MP3Meta = id3.ReadFile
+	}
+	return o
+}
+
 // SongCount is the number of records the scan will produce.
 func (s *Scan) SongCount() int {
 	n := 0
@@ -124,12 +135,7 @@ var discDirRe = regexp.MustCompile(`Disc[` + pySpace + `]+(\d+)`)
 // albums and tracks in index order. It mirrors the body of build_index.py's
 // main() exactly; the order of the result IS the order of the records.
 func ScanTree(src string, o Options) (*Scan, error) {
-	if o.Meta == nil {
-		o.Meta = flac.ReadFile
-	}
-	if o.MP3Meta == nil {
-		o.MP3Meta = id3.ReadFile
-	}
+	o = o.withDefaults()
 	st, err := os.Stat(src)
 	if err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("source tree not found: %s  (pass --src)", src)

@@ -83,6 +83,9 @@ func Execute(ctx context.Context, p *Plan, o Options) (*Report, error) {
 	if p == nil {
 		return nil, fmt.Errorf("syncer: no plan to execute")
 	}
+	if o.Add && o.Prune {
+		return nil, ErrAddPrune
+	}
 	start := time.Now()
 	rep := &Report{
 		Albums:       p.Albums,

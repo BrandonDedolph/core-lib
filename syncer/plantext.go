@@ -41,7 +41,11 @@ func WritePruneList(w io.Writer, p *Plan) {
 }
 
 func writePlan(w io.Writer, p *Plan, listSkips, window bool) {
-	fmt.Fprintf(w, "source: %s\ndevice: %s\n\n", p.Src, p.Dst)
+	if p.Src != "" {
+		fmt.Fprintf(w, "source: %s\ndevice: %s\n\n", p.Src, p.Dst)
+	} else {
+		fmt.Fprintf(w, "adding to: %s (%d album(s) already there stay)\n\n", p.Dst, p.Kept)
+	}
 	fmt.Fprintf(w, "%d album(s), %d track(s)\n", p.Albums, p.Tracks)
 
 	for _, op := range p.Rename {
@@ -108,11 +112,18 @@ func writePruneList(w io.Writer, p *Plan, window bool) {
 		}
 		fmt.Fprintf(w, "  %s\n", filepath.ToSlash(rel))
 	}
+	// What happens to them is worth saying precisely: the files stay, but
+	// the new index is built from the source alone, so the iPod stops
+	// listing them. "Kept" alone read as "still on the iPod's menus".
 	if window {
-		fmt.Fprintln(w, "  (a sync keeps them; Sync and remove deletes them)")
+		fmt.Fprintln(w, "  (a sync leaves these files on the iPod, but the new index is built from the music\n"+
+			"   folder alone, so the iPod will no longer list them. Sync and remove deletes them;\n"+
+			"   Add to iPod adds music without dropping anything.)")
 		return
 	}
-	fmt.Fprintln(w, "  (pass --prune --yes to remove them; nothing was deleted)")
+	fmt.Fprintln(w, "  (they stay on the iPod but leave its index, so it will not list them; pass --prune --yes\n"+
+		"   to remove them, or use `core sync --add <folders>` to add music beside what is there.\n"+
+		"   Nothing was deleted.)")
 }
 
 // otgSlots says how many of the five On-The-Go slot playlists are missing.

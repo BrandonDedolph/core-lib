@@ -29,6 +29,18 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
 - **Self-update knows which pair it is in.** A front end updates itself and the `core` beside it;
   a bundled `core` updates itself and the front end it was built for (`version.Product`:
   core-app or core-tui); the standalone `core` from this repository updates only itself.
+- **Add to iPod** (`session.Workflows.AddToIPod`, `syncer.Options.Add`, `core sync --add
+  FOLDER...`): a few new albums onto the iPod without a library on the computer.
+  - The picked folders are copied beside what is there.
+  - Every album the iPod already lists keeps its index records, byte for byte.
+  - It never removes anything, and it leaves playlists alone.
+  - A folder not named "Artist - Album" is named from its tags.
+  - It refuses an iPod with music but no index, where a partial index would hide the rest.
+- **The sync preview says what happens to albums not in the folder.** Their files stay, but the
+  rebuilt index leaves them out, so the iPod stops listing them. It used to say they "stay".
+- **Firmware writes off Windows can run under sudo** (`flasher.Deps.Sudo`,
+  `RealBackend.Sudo`). A front end that owns a terminal runs the elevated `core` itself,
+  after the typed confirmation. Without one, the error still carries the line to run.
 - **CI runs the firmware-parity tests** against core-firmware's `main`, and a skip is a failure.
   The library caps test reads `core/app/library.h`, where the firmware keeps them now.
 

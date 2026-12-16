@@ -21,7 +21,7 @@ func newSyncCmd() *cobra.Command {
 	var asJSON, listSkips bool
 
 	cmd := &cobra.Command{
-		Use:   "sync",
+		Use:   "sync [--add FOLDER...]",
 		Short: "Put a source music tree on the iPod in the layout the firmware reads",
 		Long: `Copies a source tree of "Album - Artist" folders onto the device as
 Music/<Artist - Album>/NN. Title.flac, bakes the two art sidecars per
@@ -44,16 +44,41 @@ a failed copy leaves the index the device already had.
 
 A track already on the device is skipped when its size matches and its
 timestamp is within two seconds (FAT keeps time to two seconds). --verify
-compares content hashes instead, which is slow and certain.`,
-		Args:         cobra.NoArgs,
+compares content hashes instead, which is slow and certain.
+
+--add FOLDER... adds albums BESIDE what is on the iPod instead of making it
+match one source tree: each FOLDER is an album, or a folder of albums. A
+plain sync builds the index from --src alone, so albums on the iPod that
+are not in it stay as files but drop out of the iPod's library; --add
+keeps every album already there in the index. It never removes anything.
+An album folder not named "Artist - Album" is named from its tags.`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if add, _ := cmd.Flags().GetBool("add"); add {
+				if len(args) == 0 {
+					return errors.New("--add needs at least one folder")
+				}
+				return nil
+			}
+			return cobra.NoArgs(cmd, args)
+		},
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			stdout, stderr := cmd.OutOrStdout(), cmd.ErrOrStderr()
-			o.Src = resolveSrc(cmd, o.Src)
+			if o.Add {
+				if cmd.Flags().Changed("src") {
+					return errors.New("--add takes the folders as arguments, not --src")
+				}
+				if cmd.Flags().Changed("playlists") {
+					return errors.New("--add leaves the iPod's playlists as they are; --playlists cannot be used with it")
+				}
+				o.Folders = args
+			} else {
+				o.Src = resolveSrc(cmd, o.Src)
+				o.Playlists = resolvePlaylists(cmd, o.Playlists)
+			}
 			if !cmd.Flags().Changed("genre-map") {
 				o.GenreMap = resolveGenreMap(cmd)
 			}
-			o.Playlists = resolvePlaylists(cmd, o.Playlists)
 
 			scan, err := syncer.ScanSource(o)
 			if err != nil {
@@ -107,6 +132,7 @@ compares content hashes instead, which is slow and certain.`,
 
 	f := cmd.Flags()
 	f.StringVar(&o.Src, "src", "", "Source music tree of \"Album - Artist\" folders")
+	f.BoolVar(&o.Add, "add", false, "Add the album folders given as arguments beside what is on the iPod (never removes)")
 	f.StringVar(&o.Dst, "dst", "", "The iPod's volume root (D:\\, /media/IPOD)")
 	f.BoolVar(&o.DryRun, "dry-run", false, "Print the whole plan with byte totals and write nothing")
 	f.BoolVar(&o.Verify, "verify", false, "Compare content hashes instead of size and timestamp")

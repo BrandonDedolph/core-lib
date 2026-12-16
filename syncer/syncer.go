@@ -98,6 +98,15 @@ type Options struct {
 	// ROOT of the device (D:\, /media/IPOD), not its Music folder.
 	Src, Dst string
 
+	// Add puts albums onto the device BESIDE what is there, instead of
+	// making the device match one source tree. The source is Folders, the
+	// albums (or folders of albums) picked by hand; Src is not used. The
+	// albums already on the device stay in the index under the names they
+	// have on disk, so nothing the iPod listed before drops out of it.
+	// Add never removes anything: Prune is refused with it.
+	Add     bool
+	Folders []string
+
 	// Prune removes everything under Music/ that the plan did not produce.
 	// It needs Yes as well; without it Execute refuses and lists.
 	Prune bool
@@ -274,6 +283,10 @@ type Plan struct {
 	OTG      bool     `json:"otg"`
 	OTGSlots []string `json:"otg_slots"`
 
+	// Kept is, for an Add, how many albums already on the device stay in
+	// the index beside the ones being added.
+	Kept int `json:"kept,omitempty"`
+
 	Warnings []string `json:"warnings"`
 
 	// AlbumOrder is the albums' device folder names in scan order — the
@@ -310,8 +323,15 @@ func ScanSource(o Options) (*library.Scan, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.Add {
+		return library.ScanFolders(o.Folders, library.Options{GenreMap: genres})
+	}
 	return library.ScanTree(o.Src, library.Options{GenreMap: genres})
 }
+
+// ErrAddPrune: Add puts albums beside what is on the device, and removing
+// what is not in a hand-picked handful of folders would empty it.
+var ErrAddPrune = errors.New("syncer: adding albums never removes anything; --prune cannot be used with it")
 
 // CheckPaths refuses the destinations a sync must never touch, before the
 // source tree is walked: a WSL drvfs/9p view of a Windows drive (the writes
@@ -319,6 +339,9 @@ func ScanSource(o Options) (*library.Scan, error) {
 // and a destination that is the source or lives inside it (which would have
 // the sync copy its own output).
 func CheckPaths(o Options) error {
+	if o.Add {
+		return checkAddPaths(o)
+	}
 	if o.Src == "" || o.Dst == "" {
 		return errors.New("both --src and --dst are required")
 	}
@@ -338,6 +361,37 @@ func CheckPaths(o Options) error {
 		return fmt.Errorf("--dst %s is the source tree (or inside it); the device is a different volume", o.Dst)
 	case sameOrUnder(src, dst):
 		return fmt.Errorf("--src %s is inside --dst %s; the sync would copy its own output", o.Src, o.Dst)
+	}
+	return nil
+}
+
+// checkAddPaths is CheckPaths for Add: a device, at least one folder, and
+// no folder that is the device or on it.
+func checkAddPaths(o Options) error {
+	if o.Prune {
+		return ErrAddPrune
+	}
+	if o.Dst == "" || len(o.Folders) == 0 {
+		return errors.New("adding needs the device and at least one folder")
+	}
+	if err := devicefs.RefusesMount(o.Dst); err != nil {
+		return err
+	}
+	dst, err := resolveDir(o.Dst, "--dst")
+	if err != nil {
+		return err
+	}
+	for _, f := range o.Folders {
+		src, err := resolveDir(f, "folder")
+		if err != nil {
+			return err
+		}
+		switch {
+		case sameOrUnder(src, dst):
+			return fmt.Errorf("%s is on the iPod already; pick folders from your computer", f)
+		case sameOrUnder(dst, src):
+			return fmt.Errorf("the iPod is inside %s; pick the album folders themselves", f)
+		}
 	}
 	return nil
 }
@@ -496,10 +550,29 @@ func MakePlan(o Options, scan *library.Scan) (*Plan, error) {
 		}
 	}
 
-	// Playlists.
-	pls, warns, err := planPlaylists(o, scan, musicDir)
-	if err != nil {
-		return nil, err
+	// Add: the albums already on the device stay, files and sidecars and
+	// index records, unless one of the picked albums is the same folder —
+	// that one is the newer copy and replaces it.
+	var kept []cidx.Record
+	if o.Add {
+		var err error
+		if kept, p.Kept, err = keptRecords(musicDir, scan); err != nil {
+			return nil, err
+		}
+	}
+
+	// Playlists. Never in an Add: a playlist is resolved against the scan,
+	// and an Add's scan holds only the new albums, so rewriting one would
+	// drop every song of it that is already on the iPod. The playlists on
+	// the device are left exactly as they are.
+	var pls []PlaylistOp
+	var warns []string
+	var err error
+	if !o.Add {
+		pls, warns, err = planPlaylists(o, scan, musicDir)
+		if err != nil {
+			return nil, err
+		}
 	}
 	p.Playlists = pls
 	p.Warnings = append(p.Warnings, warns...)
@@ -523,6 +596,9 @@ func MakePlan(o Options, scan *library.Scan) (*Plan, error) {
 	// Index — built here so --dry-run can report its exact size, written last
 	// by Execute.
 	recs := cidx.RecordsFromScan(scan)
+	if o.Add {
+		recs = mergeRecords(recs, kept)
+	}
 	data := cidx.Encode(recs)
 	p.Index = IndexOp{
 		Dst:     filepath.Join(musicDir, devicefs.IndexName),
@@ -533,7 +609,7 @@ func MakePlan(o Options, scan *library.Scan) (*Plan, error) {
 	if old, err := os.ReadFile(p.Index.Dst); err == nil && len(old) == len(data) && string(old) == string(data) {
 		p.Index.Unchanged = true
 	}
-	if w := capWarnings(scan, len(recs)); len(w) > 0 {
+	if w := capWarnings(recs); len(w) > 0 {
 		p.Warnings = append(p.Warnings, w...)
 	}
 
@@ -544,9 +620,13 @@ func MakePlan(o Options, scan *library.Scan) (*Plan, error) {
 	p.OTG = !otgValid(o.Dst)
 	p.OTGSlots = missingOTGSlots(musicDir)
 
-	// Prune: the device, minus the plan.
-	prune, bytes := planPrune(musicDir, keep)
-	p.Prune, p.PruneBytes = prune, bytes
+	// Prune: the device, minus the plan. An Add removes nothing, so it
+	// lists nothing either: what a handful of folders does not hold is not
+	// news.
+	if !o.Add {
+		prune, bytes := planPrune(musicDir, keep)
+		p.Prune, p.PruneBytes = prune, bytes
+	}
 
 	return p, nil
 }
@@ -834,16 +914,24 @@ func logValid(root string) bool {
 
 // capWarnings repeats the firmware's silent-truncation caps. Past them the
 // device drops records and says nothing, so the host has to.
-func capWarnings(scan *library.Scan, records int) []string {
+func capWarnings(recs []cidx.Record) []string {
+	records := len(recs)
+	albums, genres := map[uint32]bool{}, map[string]bool{}
+	for _, r := range recs {
+		albums[r.FolderHash] = true
+		if r.Genre != "" {
+			genres[r.Genre] = true
+		}
+	}
 	var w []string
 	if records > library.MaxSongs {
 		w = append(w, fmt.Sprintf("%d songs exceeds the firmware's LIB_MAX_SONGS (%d); the device loads the first %d and drops the rest silently",
 			records, library.MaxSongs, library.MaxSongs))
 	}
-	if a := len(scan.Albums); a > library.MaxAlbums {
+	if a := len(albums); a > library.MaxAlbums {
 		w = append(w, fmt.Sprintf("%d albums exceeds LIB_MAX_ALBUMS (%d); the device drops the rest silently", a, library.MaxAlbums))
 	}
-	if g := scan.GenreCount(); g > library.MaxGenres {
+	if g := len(genres); g > library.MaxGenres {
 		w = append(w, fmt.Sprintf("%d genres exceeds LIB_MAX_GENRES (%d); the device drops the rest silently", g, library.MaxGenres))
 	}
 	return w
