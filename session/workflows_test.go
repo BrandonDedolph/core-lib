@@ -63,9 +63,21 @@ func (a *asker) Ask(ctx context.Context, q *Question) (string, error) {
 func yes(q *Question) string  { return q.YesAnswer() }
 func cancel(*Question) string { return "" }
 func noEmit(Event)            {}
-func run(t *testing.T, j Job) error {
+func run(t *testing.T, task Task) error {
 	t.Helper()
-	return j(context.Background(), noEmit)
+	return task.Run(context.Background(), noEmit)
+}
+
+// runCollect runs a task and returns the results it published, in order.
+func runCollect(t *testing.T, task Task) ([]any, error) {
+	t.Helper()
+	var rs []any
+	err := task.Run(context.Background(), func(e Event) {
+		if e.Kind == EventResult {
+			rs = append(rs, e.Result)
+		}
+	})
+	return rs, err
 }
 
 var in = SyncInput{Src: "/music", Dst: "/ipod"}
@@ -104,14 +116,16 @@ func TestSyncAndRemoveAsksTwiceBeforeDeleting(t *testing.T) {
 	}
 
 	f = &wfBackend{plans: []*syncer.Plan{{Prune: []string{"/ipod/Music/Gone - Artist"}}}}
+	w = &Workflows{Backend: f, Ask: &asker{reply: yes}}
+	rs, err := runCollect(t, w.SyncAndRemove(in))
+	if err != nil {
+		t.Fatal(err)
+	}
 	pub := 0
-	w = &Workflows{Backend: f, Ask: &asker{reply: yes}, Publish: func(r any) {
+	for _, r := range rs {
 		if _, ok := r.(ResultSyncWrote); ok {
 			pub++
 		}
-	}}
-	if err := run(t, w.SyncAndRemove(in)); err != nil {
-		t.Fatal(err)
 	}
 	last := f.syncs[len(f.syncs)-1]
 	if last.DryRun || !last.Prune || !last.Yes {
@@ -130,7 +144,7 @@ func TestSyncPreviewTooOldCopiesNothing(t *testing.T) {
 	w := &Workflows{Backend: f, Ask: a}
 	old := in
 	old.TooOld = true
-	if err := run(t, w.SyncPreview(old, nil)); err != nil {
+	if err := run(t, w.SyncPreview(old)); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.syncs) != 1 || !f.syncs[0].DryRun {
@@ -214,5 +228,63 @@ func TestSequencerAfterRefresh(t *testing.T) {
 	}
 	if again := q.AfterJob(st, Config{}, Event{Kind: EventDone, Job: JobRefresh}); len(again) != 2 {
 		t.Errorf("second refresh: %v (the launch check is once)", again)
+	}
+}
+
+// A rename keeps the name the person typed (for the config) apart from
+// the label the volume got, and does not read the device back.
+func TestRenameKeepsTheFriendlyName(t *testing.T) {
+	w := &Workflows{Backend: &renameBackend{}}
+	rs, err := runCollect(t, w.Rename("/ipod", "SER1", "Brandon's iPod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 {
+		t.Fatalf("results = %#v", rs)
+	}
+	r := rs[0].(ResultRenamed)
+	if r.Name != "Brandon's iPod" || r.Label != "BRANDONS IP" || r.Serial != "SER1" {
+		t.Errorf("result = %+v", r)
+	}
+	st, cfg := &State{}, &Config{}
+	var q Sequencer
+	if next := q.Apply(st, cfg, r, time.Now()); len(next) != 1 || next[0] != NextSaveConfig {
+		t.Errorf("next = %v", next)
+	}
+	if st.Device.Name != "Brandon's iPod" || cfg.NameFor("SER1") != "Brandon's iPod" {
+		t.Errorf("name in state %q, in config %q", st.Device.Name, cfg.NameFor("SER1"))
+	}
+	if w.Rename("", "SER1", "x").Run != nil {
+		t.Error("a rename with no volume is a task")
+	}
+}
+
+type renameBackend struct{ Backend }
+
+func (renameBackend) Rename(ctx context.Context, vol, name string) (string, error) {
+	return "BRANDONS IP", nil
+}
+
+// Results and the Done of their job arrive in order on one channel, so the
+// Sequencer sees ResultSyncWrote before it decides whether to eject.
+func TestEventOrderEjectsAfterSync(t *testing.T) {
+	r := NewRunner()
+	if err := r.Start(JobSync, func(ctx context.Context, emit func(Event)) error {
+		publish(emit, ResultSyncWrote{})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var q Sequencer
+	st, cfg := &State{}, &Config{EjectAfterSync: true}
+	var next []Next
+	for e := range r.Events() {
+		next = append(next, q.Event(st, cfg, e, time.Now())...)
+		if e.Kind == EventDone {
+			break
+		}
+	}
+	if len(next) != 2 || next[1] != NextEject {
+		t.Errorf("next = %v", next)
 	}
 }

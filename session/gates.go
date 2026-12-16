@@ -93,7 +93,7 @@ func DiskLine(d Device) string {
 
 // WriteNote is the sentence under the card.
 const WriteNote = "Nothing on the music volume changes. If anything goes wrong, hold Select+Menu, " +
-	"then Select+Play at the Apple logo: that is disk mode, it is in ROM, and this window " +
+	"then Select+Play at the Apple logo: that is disk mode, it is in ROM, and Core " +
 	"will find the iPod again."
 
 // ErrUntested is the app's answer to a firmware write on hardware Core has

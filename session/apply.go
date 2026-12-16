@@ -1,11 +1,14 @@
 package session
 
 import (
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/BrandonDedolph/core-lib/artfetch"
 	"github.com/BrandonDedolph/core-lib/librarian"
+	"github.com/BrandonDedolph/core-lib/organizer"
 )
 
 // Folding results into the model, and what runs next: the half of a front
@@ -24,6 +27,9 @@ const (
 	NextDryRun
 	NextEject
 	NextLaunchCheck
+	// NextSaveConfig asks the front end to write the config (a result
+	// changed it: the iPod's name).
+	NextSaveConfig
 )
 
 // Sequencer is the little memory sequencing needs across jobs.
@@ -32,6 +38,19 @@ type Sequencer struct {
 	AutoChecked bool
 	// syncWrote is set by ResultSyncWrote and read once by AfterJob.
 	syncWrote bool
+}
+
+// Event folds one Event into the model: a result through Apply, anything
+// else through State.Apply, then AfterJob. It is the whole of what a front
+// end does with the Runner's events, and the order is what makes "eject
+// when a sync finishes" safe: a job's results travel ahead of its Done on
+// the same channel.
+func (q *Sequencer) Event(st *State, cfg *Config, e Event, now time.Time) []Next {
+	if e.Kind == EventResult {
+		return q.Apply(st, cfg, e.Result, now)
+	}
+	st.Apply(e)
+	return q.AfterJob(st, *cfg, e)
 }
 
 // Apply folds one published result into st (and cfg, for the iPod's name).
@@ -51,6 +70,10 @@ func (q *Sequencer) Apply(st *State, cfg *Config, r any, now time.Time) []Next {
 		st.Backups = r.Backups
 	case ResultApp:
 		st.NewerApp, st.NewerAppURL = r.Tag, r.URL
+	case ResultRenamed:
+		st.Device.Name, st.Device.Label = r.Name, r.Label
+		cfg.SetName(r.Serial, r.Name)
+		return []Next{NextSaveConfig}
 	case ResultNotice:
 		st.Notice, st.NoticeAt = r.Text, now
 	case ResultSyncWrote:
@@ -65,7 +88,9 @@ func (q *Sequencer) Apply(st *State, cfg *Config, r any, now time.Time) []Next {
 		st.CoversApplied, st.CoverTracks = 0, 0
 		// A rescan keeps the lookup and the decisions for every album
 		// that is still coverless.
+		st.LogReport(r.Report)
 		st.ArtCands, st.ArtChoices = KeepArt(r.Report, st.ArtCands, st.ArtChoices)
+		st.takeLocalCovers(r.Report)
 	case ResultCandidates:
 		st.ArtCands = r.Cands
 		// Accept every match at the default score or better; a weaker
@@ -85,6 +110,8 @@ func (q *Sequencer) Apply(st *State, cfg *Config, r any, now time.Time) []Next {
 					cs[0].Artist, cs[0].Album)
 			}
 		}
+		st.Logf("cover art: %d album(s) matched, %d accepted at %.2f or better",
+			len(r.Cands), len(st.ArtChoices), librarian.DefaultMinScore)
 	case ResultFix:
 		if r.Res.Journal != "" {
 			st.Journal = r.Res.Journal
@@ -203,4 +230,81 @@ func sortedKeys[V any](m map[librarian.AlbumKey]V) []librarian.AlbumKey {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	return keys
+}
+
+// takeLocalCovers offers the cover file already in an album's folder as
+// that album's cover, accepted unless the person has decided otherwise:
+// no lookup is needed for a picture that is already there.
+func (s *State) takeLocalCovers(rep *librarian.Report) {
+	for key, cands := range librarian.LocalCandidates(rep) {
+		if _, has := s.ArtCands[key]; has {
+			continue
+		}
+		if s.ArtCands == nil {
+			s.ArtCands = map[librarian.AlbumKey][]artfetch.Candidate{}
+		}
+		s.ArtCands[key] = cands
+		if _, decided := s.ArtChoices[key]; !decided {
+			if s.ArtChoices == nil {
+				s.ArtChoices = map[librarian.AlbumKey]librarian.Decision{}
+			}
+			s.ArtChoices[key] = librarian.Accept(cands[0])
+		}
+	}
+}
+
+// LogReport writes a scan to the log: the counts, then every item.
+func (s *State) LogReport(r *librarian.Report) {
+	s.Logf("scan: %d albums, %d tracks — %d without a cover, %d misnamed, %d to re-folder, "+
+		"%d multi-disc, %d need attention", r.Albums, r.Tracks, len(r.MissingArt),
+		len(TrackMoves(r.Misnamed)), len(TrackMoves(FolderMoves(r))), len(DiscMoves(r)),
+		len(r.NeedsAttention))
+	for _, a := range r.MissingArt {
+		s.Logf("  no cover   %s — %s", a.Artist, a.Album)
+	}
+	for _, a := range r.LowResArt {
+		s.Logf("  small art  %s — %s, %s", a.Artist, a.Album, a.Size())
+	}
+	for _, g := range r.Duplicates {
+		s.Logf("  duplicate  %s", g.Why)
+	}
+	for _, group := range [][]organizer.Move{TrackMoves(r.Misnamed), TrackMoves(FolderMoves(r)), DiscMoves(r)} {
+		for _, m := range group {
+			s.Logf("  %-9s  %s → %s", m.Reason, RelPath(r.Root, m.From), RelPath(r.Root, m.To))
+		}
+	}
+	for _, a := range r.NeedsAttention {
+		s.Logf("  attention  %s — %s", RelPath(r.Root, a.Path), a.Reason)
+	}
+}
+
+// RelPath is a path relative to root when it is under it, else as it is.
+func RelPath(root, p string) string {
+	if root == "" {
+		return p
+	}
+	if r, err := filepath.Rel(root, p); err == nil && !strings.HasPrefix(r, "..") {
+		return r
+	}
+	return p
+}
+
+// ApplyDetect folds one detect poll into the model. It reports whether a
+// Refresh should follow (an iPod is there and nothing is running). On an
+// unplug everything about the device goes, library included.
+func (s *State) ApplyDetect(n DetectNews) (refresh bool) {
+	if !n.Found {
+		reason := n.Err
+		if s.Device.Found {
+			reason = "the iPod was unplugged"
+		}
+		s.Device = Device{Err: reason, Elevated: s.Device.Elevated}
+		s.Ejected = false
+		s.Library = Library{}
+		if reason != "" {
+			s.Logf("%s", reason)
+		}
+		return false
+	}
+	return !s.Busy()
 }

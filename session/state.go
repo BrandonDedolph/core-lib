@@ -146,6 +146,11 @@ const (
 	// EventError ends a job with a failure. Runner sends exactly one
 	// per job that returns an error.
 	EventError
+	// EventResult carries a job's result (Event.Result, one of the
+	// Result* types in workflows.go). It travels on the same channel as
+	// the log and the terminal event, so a front end always folds a result
+	// in before it sees the Done of the job that produced it.
+	EventResult
 )
 
 // String makes an Event readable in a test failure.
@@ -159,6 +164,8 @@ func (k EventKind) String() string {
 		return "done"
 	case EventError:
 		return "error"
+	case EventResult:
+		return "result"
 	default:
 		return "?"
 	}
@@ -172,6 +179,8 @@ type Event struct {
 	// Pct is 0..1 for EventProgress, or negative for "still working,
 	// no idea how far".
 	Pct float32
+	// Result is EventResult's payload.
+	Result any
 }
 
 // Device is what the Device card shows.

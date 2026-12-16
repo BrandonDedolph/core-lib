@@ -36,15 +36,27 @@ import (
 type Workflows struct {
 	Backend Backend
 	Ask     Asker
-	// Publish receives the job's results: the Result* types below. It is
-	// called on the job goroutine and must not touch State.
-	Publish func(any)
 }
 
 // Job is one unit of work, as Runner.Start takes it.
 type Job = func(ctx context.Context, emit func(Event)) error
 
-// The results a job publishes.
+// Task is a Job with the kind it runs as: Runner.Start(t.Kind, t.Run). The
+// kind matters beyond the label — Sequencer.AfterJob decides what follows
+// by it (a refresh and maybe an eject after JobSync and JobSyncPrune) — so
+// it travels with the job rather than being chosen again by each front end.
+// A zero Task (Run == nil) means there is nothing to start: a constructor
+// returns one when its precondition does not hold, and Reason says why.
+type Task struct {
+	Kind   JobKind
+	Run    Job
+	Reason string
+}
+
+// None is the Task for "nothing to do", with the reason a front end may log.
+func None(reason string) Task { return Task{Reason: reason} }
+
+// The results a job publishes, as EventResult events (see publish).
 type (
 	// ResultDevice is a fresh read of the iPod and its library.
 	ResultDevice struct {
@@ -66,6 +78,9 @@ type (
 	ResultSyncWrote struct{}
 	// ResultNotice is a one-line outcome for the header.
 	ResultNotice struct{ Text string }
+	// ResultRenamed is a finished rename: the friendly name for the
+	// config, and the label the volume now carries.
+	ResultRenamed struct{ Serial, Name, Label string }
 	// ResultApp is a newer release of the running program.
 	ResultApp struct{ Tag, URL string }
 	// ResultDeviceLog is one read of the iPod's own log.
@@ -84,10 +99,10 @@ type (
 	ResultUndo struct{ Rep *organizer.UndoReport }
 )
 
-func (w *Workflows) publish(v any) {
-	if w.Publish != nil {
-		w.Publish(v)
-	}
+// publish sends a result down the job's own event stream, so it reaches
+// the front end before the job's EventDone.
+func publish(emit func(Event), v any) {
+	emit(Event{Kind: EventResult, Result: v})
 }
 
 func (w *Workflows) ask(ctx context.Context, q *Question) (string, error) {
@@ -101,21 +116,21 @@ func (w *Workflows) ask(ctx context.Context, q *Question) (string, error) {
 
 // Refresh identifies the iPod and reads its volume, its backups and its
 // own log. Read-only.
-func (w *Workflows) Refresh() Job {
+func (w *Workflows) refreshJob() Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		emit(Event{Kind: EventProgress, Text: "looking for an iPod", Pct: -1})
 		dev, lib, err := w.Backend.Refresh(ctx)
 		if err != nil {
 			return err
 		}
-		w.publish(ResultDevice{dev, lib})
+		publish(emit, ResultDevice{dev, lib})
 		if !dev.Found {
 			emit(Event{Kind: EventLog, Text: "no iPod found: " + dev.Err})
 			return nil
 		}
-		w.readBackups(ctx, dev.Serial)
+		w.readBackups(ctx, dev.Serial, emit)
 		if dev.Volume != "" {
-			w.ReadDeviceLog(ctx, dev.Volume)
+			w.ReadDeviceLog(ctx, dev.Volume, emit)
 		}
 		emit(Event{Kind: EventLog, Text: fmt.Sprintf("device: %s — %s, %s",
 			dev.Path, dev.Model, disk.HumanSize(dev.Size))})
@@ -125,7 +140,7 @@ func (w *Workflows) Refresh() Job {
 		if dev.Installed.Kind == fwpart.Other {
 			emit(Event{Kind: EventLog, Text: "install: Apple's firmware is saved first, as " +
 				AppleBackupName(dev.Serial) + "; then the image is written and read back, and " +
-				"CORECFG.DAT, CORELOG.BIN and Music are created on " + dev.Volume +
+				"CORECFG.DAT, CORELOG.BIN and Music\\ are created on " + dev.Volume +
 				" (the firmware can overwrite those files but cannot create them)"})
 		}
 		return nil
@@ -134,14 +149,14 @@ func (w *Workflows) Refresh() Job {
 
 // ReadDeviceLog reads CORELOG.BIN and publishes it. It is part of Refresh
 // and also run on its own; it never runs during a write (the caller's job).
-func (w *Workflows) ReadDeviceLog(ctx context.Context, vol string) {
+func (w *Workflows) ReadDeviceLog(ctx context.Context, vol string, emit func(Event)) {
 	boots, err := w.Backend.ReadDeviceLog(ctx, vol)
-	w.publish(ResultDeviceLog{Volume: vol, Boots: boots, Err: err})
+	publish(emit, ResultDeviceLog{Volume: vol, Boots: boots, Err: err})
 }
 
-func (w *Workflows) readBackups(ctx context.Context, serial string) {
+func (w *Workflows) readBackups(ctx context.Context, serial string, emit func(Event)) {
 	apple, n, dir := w.Backend.Backups(ctx, serial)
-	w.publish(ResultBackups{Backups{Apple: apple, Count: n, Dir: dir}})
+	publish(emit, ResultBackups{Backups{Apple: apple, Count: n, Dir: dir}})
 }
 
 // readBack is the tail every write shares — Flash, Update, Install: read
@@ -151,9 +166,9 @@ func (w *Workflows) readBack(ctx context.Context, emit func(Event)) error {
 	if err != nil {
 		return err
 	}
-	w.publish(ResultDevice{dev, lib})
+	publish(emit, ResultDevice{dev, lib})
 	if dev.Found {
-		w.readBackups(ctx, dev.Serial)
+		w.readBackups(ctx, dev.Serial, emit)
 	}
 	now := dev.Installed.Description
 	if now == "" {
@@ -169,7 +184,7 @@ func (w *Workflows) readBack(ctx context.Context, emit func(Event)) error {
 // whether a newer release of the running program is out. A failure is a
 // log line, not a failed job: nobody asked for a network request to
 // succeed.
-func (w *Workflows) Check(withApp bool) Job {
+func (w *Workflows) checkJob(withApp bool) Job {
 	running := version.Version
 	return func(ctx context.Context, emit func(Event)) error {
 		if withApp {
@@ -180,7 +195,7 @@ func (w *Workflows) Check(withApp bool) Job {
 		if err != nil {
 			rel.Checked, rel.Err = true, err.Error()
 		}
-		w.publish(ResultRelease{rel})
+		publish(emit, ResultRelease{rel})
 		if err != nil {
 			emit(Event{Kind: EventLog, Text: "could not check for updates: " + FirstLine(err.Error())})
 			return nil
@@ -200,7 +215,7 @@ func (w *Workflows) checkApp(ctx context.Context, running string, emit func(Even
 		return
 	}
 	if ghrelease.AppNewer(tag, running) {
-		w.publish(ResultApp{tag, url})
+		publish(emit, ResultApp{tag, url})
 	}
 }
 
@@ -259,7 +274,7 @@ func (in SyncInput) check() error {
 
 // DryRun plans a sync and publishes the plan: what the album list marks
 // new and changed. Nothing is written.
-func (w *Workflows) DryRun(in SyncInput) Job {
+func (w *Workflows) dryRunJob(in SyncInput) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		if err := in.check(); err != nil {
 			return err
@@ -267,7 +282,7 @@ func (w *Workflows) DryRun(in SyncInput) Job {
 		o := in.Settings.Options(in.Src, in.Dst, emit)
 		o.DryRun = true
 		plan, err := w.Backend.Sync(ctx, o, emit)
-		w.publishPlan(plan, false)
+		w.publishPlan(emit, plan, false)
 		return err
 	}
 }
@@ -275,7 +290,7 @@ func (w *Workflows) DryRun(in SyncInput) Job {
 // SyncPreview is the sync a person starts: plan first, show what the plan
 // would do and why, and sync only on yes. why is logged first (Repair's
 // findings).
-func (w *Workflows) SyncPreview(in SyncInput, why []string) Job {
+func (w *Workflows) syncPreviewJob(in SyncInput, why []string) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		for _, l := range why {
 			emit(Event{Kind: EventLog, Text: l})
@@ -288,7 +303,7 @@ func (w *Workflows) SyncPreview(in SyncInput, why []string) Job {
 		dry.DryRun = true
 		emit(Event{Kind: EventProgress, Text: "working out what to copy", Pct: -1})
 		plan, err := w.Backend.Sync(ctx, dry, emit)
-		w.publishPlan(plan, false)
+		w.publishPlan(emit, plan, false)
 		if err != nil {
 			return err
 		}
@@ -312,8 +327,8 @@ func (w *Workflows) SyncPreview(in SyncInput, why []string) Job {
 			return nil
 		}
 		plan, err = w.Backend.Sync(ctx, o, emit)
-		w.publishPlan(plan, err == nil)
-		w.noteSyncWrote(err)
+		w.publishPlan(emit, plan, err == nil)
+		w.noteSyncWrote(emit, err)
 		return err
 	}
 }
@@ -321,7 +336,7 @@ func (w *Workflows) SyncPreview(in SyncInput, why []string) Job {
 // Repair is the Summary's Repair: a sync, through the same preview, with
 // the findings that asked for it logged first. Nothing patches the iPod by
 // hand. It returns nil when nothing a sync fixes is wrong.
-func (w *Workflows) Repair(in SyncInput, lib Library) Job {
+func (w *Workflows) repairJob(in SyncInput, lib Library) Job {
 	if lib.Repair == doctor.RepairNone {
 		return nil
 	}
@@ -340,13 +355,13 @@ func (w *Workflows) Repair(in SyncInput, lib Library) Job {
 		}
 		why = append(why, line)
 	}
-	return w.SyncPreview(in, why)
+	return w.syncPreviewJob(in, why)
 }
 
 // SyncAndRemove is Sync and remove: say what removing means, dry-run to
 // get the real list, show that list, and only then delete and sync.
 // Nothing is deleted on the strength of a number nobody has seen.
-func (w *Workflows) SyncAndRemove(in SyncInput) Job {
+func (w *Workflows) syncAndRemoveJob(in SyncInput) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		if err := in.check(); err != nil {
 			return err
@@ -378,8 +393,8 @@ func (w *Workflows) SyncAndRemove(in SyncInput) Job {
 		if len(plan.Prune) == 0 {
 			emit(Event{Kind: EventLog, Text: "nothing to remove; running a plain sync instead"})
 			plan, err := w.Backend.Sync(ctx, o, emit)
-			w.publishPlan(plan, err == nil)
-			w.noteSyncWrote(err)
+			w.publishPlan(emit, plan, err == nil)
+			w.noteSyncWrote(emit, err)
 			return err
 		}
 		for _, p := range plan.Prune {
@@ -396,21 +411,21 @@ func (w *Workflows) SyncAndRemove(in SyncInput) Job {
 		}
 		o.Prune, o.Yes = true, true
 		plan, err = w.Backend.Sync(ctx, o, emit)
-		w.publishPlan(plan, err == nil)
-		w.noteSyncWrote(err)
+		w.publishPlan(emit, plan, err == nil)
+		w.noteSyncWrote(emit, err)
 		return err
 	}
 }
 
-func (w *Workflows) publishPlan(plan *syncer.Plan, synced bool) {
+func (w *Workflows) publishPlan(emit func(Event), plan *syncer.Plan, synced bool) {
 	if plan != nil {
-		w.publish(ResultPlan{plan, synced})
+		publish(emit, ResultPlan{plan, synced})
 	}
 }
 
-func (w *Workflows) noteSyncWrote(err error) {
+func (w *Workflows) noteSyncWrote(emit func(Event), err error) {
 	if err == nil {
-		w.publish(ResultSyncWrote{})
+		publish(emit, ResultSyncWrote{})
 	}
 }
 
@@ -476,7 +491,7 @@ func (w *Workflows) flashFile(ctx context.Context, file string, g WriteGate, emi
 }
 
 // Update downloads the release, writes it behind the gate and reads back.
-func (w *Workflows) Update(g WriteGate, rel Release) Job {
+func (w *Workflows) updateJob(g WriteGate, rel Release) Job {
 	installed := InstalledTag(g.Dev.Firmware)
 	if g.Title == "" {
 		g.Title = "Update this iPod to Core " + rel.Tag + "?"
@@ -505,7 +520,7 @@ func (w *Workflows) Update(g WriteGate, rel Release) Job {
 }
 
 // Flash writes an image file of the person's own, behind the gate.
-func (w *Workflows) Flash(g WriteGate, file string) Job {
+func (w *Workflows) flashJob(g WriteGate, file string) Job {
 	g.Image = file
 	if g.Title == "" {
 		g.Title = "Write " + FileBase(file) + " to this iPod?"
@@ -528,7 +543,7 @@ func (w *Workflows) Flash(g WriteGate, file string) Job {
 // the latest release (downloaded and verified here, before anything is
 // written). It ends with a read-back: what the front end shows next is
 // decided by what is on the iPod, not by what was meant to be.
-func (w *Workflows) Install(g WriteGate, rel Release, file string) Job {
+func (w *Workflows) installJob(g WriteGate, rel Release, file string) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		if !g.Dev.Tested {
 			return ErrUntested
@@ -537,7 +552,7 @@ func (w *Workflows) Install(g WriteGate, rel Release, file string) Job {
 		if image == "" {
 			if !rel.Checked || rel.Tag == "" {
 				got, err := w.Backend.Release(ctx)
-				w.publish(ResultRelease{got})
+				publish(emit, ResultRelease{got})
 				if err != nil {
 					return err
 				}
@@ -573,21 +588,21 @@ func (w *Workflows) Install(g WriteGate, rel Release, file string) Job {
 }
 
 // Backup saves the firmware partition to the backup folder.
-func (w *Workflows) Backup(serial string) Job {
+func (w *Workflows) backupJob(serial string) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		path, err := w.Backend.Backup(ctx, emit)
 		if err != nil {
 			return err
 		}
 		emit(Event{Kind: EventLog, Text: "backup written: " + path})
-		w.publish(ResultNotice{"Backed up to " + path})
-		w.readBackups(ctx, serial)
+		publish(emit, ResultNotice{"Backed up to " + path})
+		w.readBackups(ctx, serial, emit)
 		return nil
 	}
 }
 
 // Eject flushes and ejects the volume.
-func (w *Workflows) Eject(vol string) Job {
+func (w *Workflows) ejectJob(vol string) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		if vol == "" {
 			return fmt.Errorf("no volume to eject — plug the iPod in, or read the iPod again")
@@ -600,16 +615,23 @@ func (w *Workflows) Eject(vol string) Job {
 	}
 }
 
-// Rename gives the iPod a new name (the volume label and the name the
-// firmware shows).
-func (w *Workflows) Rename(vol, name string) Job {
+// renameJob gives the iPod a new name: the volume label (what the backend
+// writes, shortened to what FAT allows) and the friendly name kept in the
+// config, which ResultRenamed carries back.
+func (w *Workflows) renameJob(vol, serial, name string) Job {
 	return func(ctx context.Context, emit func(Event)) error {
-		got, err := w.Backend.Rename(ctx, vol, name)
+		label, err := w.Backend.Rename(ctx, vol, name)
 		if err != nil {
 			return err
 		}
-		w.publish(ResultNotice{"Renamed to " + got})
-		return w.readBack(ctx, emit)
+		publish(emit, ResultRenamed{Serial: serial, Name: name, Label: label})
+		if name == "" {
+			emit(Event{Kind: EventLog, Text: vol + ": the name was cleared"})
+		} else {
+			emit(Event{Kind: EventLog, Text: fmt.Sprintf(
+				"%s: named %q — the computer shows the volume as %s", vol, name, label)})
+		}
+		return nil
 	}
 }
 
@@ -617,7 +639,7 @@ func (w *Workflows) Rename(vol, name string) Job {
 
 // Inspect is librarian.Inspect: one walk of the folder, no network, no
 // writes.
-func (w *Workflows) Inspect(src string, discFolders bool) Job {
+func (w *Workflows) inspectJob(src string, discFolders bool) Job {
 	src = strings.TrimSpace(src)
 	return func(ctx context.Context, emit func(Event)) error {
 		if src == "" {
@@ -628,21 +650,21 @@ func (w *Workflows) Inspect(src string, discFolders bool) Job {
 		if err != nil {
 			return err
 		}
-		w.publish(ResultReport{rep})
+		publish(emit, ResultReport{rep})
 		return nil
 	}
 }
 
 // Candidates looks for covers on the internet: the one network step of
 // the Fix tab, a job of its own so it can be cancelled.
-func (w *Workflows) Candidates(rep *librarian.Report) Job {
+func (w *Workflows) candidatesJob(rep *librarian.Report) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		if rep == nil || len(rep.MissingArt)+len(rep.LowResArt) == 0 {
 			return nil
 		}
 		cands, err := w.Backend.Candidates(ctx, rep, emit)
 		if len(cands) > 0 {
-			w.publish(ResultCandidates{cands})
+			publish(emit, ResultCandidates{cands})
 		}
 		return err
 	}
@@ -650,7 +672,7 @@ func (w *Workflows) Candidates(rep *librarian.Report) Job {
 
 // Fix is Fix all: one confirmation that says what it changes and what
 // that costs the next sync, then one job, one journal, one undo.
-func (w *Workflows) Fix(st *State) Job {
+func (w *Workflows) fixJob(st *State) Job {
 	rep := st.Report
 	ch := st.Choices()
 	summary := st.FixSummary()
@@ -674,7 +696,7 @@ func (w *Workflows) Fix(st *State) Job {
 		}
 		res, err := w.Backend.Fix(ctx, rep, ch, emit)
 		if res != nil {
-			w.publish(ResultFix{res})
+			publish(emit, ResultFix{res})
 			emit(Event{Kind: EventLog, Text: fmt.Sprintf(
 				"fixed: %d renamed, %d moved, %d cover(s) written, %d skipped",
 				res.Renamed, res.Moved, res.ArtWritten, res.Skipped)})
@@ -690,19 +712,21 @@ func (w *Workflows) Fix(st *State) Job {
 }
 
 // Undo replays the last journal backwards.
-func (w *Workflows) Undo(journal string) Job {
+func (w *Workflows) undoJob(journal string) Job {
 	return func(ctx context.Context, emit func(Event)) error {
 		if journal == "" {
 			return fmt.Errorf("nothing to undo")
 		}
 		rep, err := w.Backend.UndoFix(ctx, journal, emit)
 		if rep != nil {
-			w.publish(ResultUndo{rep})
+			publish(emit, ResultUndo{rep})
 			emit(Event{Kind: EventLog, Text: fmt.Sprintf("undone: %d file(s) put back, %d left alone",
 				rep.Undone, len(rep.Skipped))})
 			for _, sk := range rep.Skipped {
 				emit(Event{Kind: EventLog, Text: "left alone: " + sk.Op.To + " — " + sk.Reason})
 			}
+			emit(Event{Kind: EventLog, Text: "a replaced small cover is put back; a cover added to an " +
+				"album that had none is not undone (`core art --remove` takes a picture back out)"})
 		}
 		return err
 	}
