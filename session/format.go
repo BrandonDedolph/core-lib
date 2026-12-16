@@ -37,3 +37,24 @@ func Plural(n int) string {
 	}
 	return "s"
 }
+
+// ProseSize is a size inside a sentence: ONE number, in the unit a person
+// reads a download in.
+//
+// disk.HumanSize is the right thing on a facts row, where both the decimal
+// and the binary number are wanted and the row is a row. In the middle of a
+// sentence it produces "306800000 B (292.6 MiB)" — a parenthesis inside a
+// parenthesis, and a raw byte count nobody reads — so this line rounds once
+// and says it once.
+func ProseSize(n int64) string {
+	switch f := float64(n); {
+	case n <= 0:
+		return "0 B"
+	case n < 1e6:
+		return fmt.Sprintf("%.0f kB", f/1e3)
+	case n < 1e9:
+		return fmt.Sprintf("%.0f MB", f/1e6)
+	default:
+		return fmt.Sprintf("%.1f GB", f/1e9)
+	}
+}
