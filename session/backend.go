@@ -181,6 +181,11 @@ type RealBackend struct {
 	// CLI is the `core` executable beside the app, or "" when there is
 	// none. It is the process that does an elevated write on Windows.
 	CLI string
+	// Sudo, when set, runs `sudo <exe> <args>` for an elevated write off
+	// Windows, wherever the front end can put a password prompt in front
+	// of the person (core-tui: its own terminal, suspended). nil keeps
+	// the old answer off Windows: an error carrying the line to run.
+	Sudo func(exe string, args []string) (exitCode int, log string, err error)
 	// BackupDir is where whole-partition backups go; "" means the
 	// flasher's default, which is where the CLI puts them.
 	BackupDir string
@@ -540,6 +545,7 @@ func buildInstallDeps(b *RealBackend, backupDir string, keepBackups int,
 		},
 		Confirm: confirm,
 		Out:     out,
+		Sudo:    b.sudo(),
 	}
 	if b.CLI != "" {
 		cli := b.CLI
@@ -695,6 +701,7 @@ func (b *RealBackend) Flash(ctx context.Context, file string,
 	dir := b.backupDir()
 	_, _, _, keep := b.settingsNow()
 	o, deps := buildFlashDeps(file, b.CLI, dir, keep, confirm, EmitWriter(emit))
+	deps.Sudo = b.sudo()
 	if b.GOOS != "" {
 		deps.GOOS = b.GOOS
 	}
@@ -739,6 +746,17 @@ func buildFlashDeps(file, cliPath, backupDir string, keepBackups int,
 		}
 	}
 	return o, d
+}
+
+// sudo is Deps.Sudo for the CLI beside the app: nil without a CLI (the
+// child would have to be this program, which takes no such arguments) or
+// without a front end that can run sudo.
+func (b *RealBackend) sudo() func(args []string) (int, string, error) {
+	if b.Sudo == nil || b.CLI == "" {
+		return nil
+	}
+	cli, run := b.CLI, b.Sudo
+	return func(args []string) (int, string, error) { return run(cli, args) }
 }
 
 // keepBackupsArgs is the child's --keep-backups, or nothing for "all".

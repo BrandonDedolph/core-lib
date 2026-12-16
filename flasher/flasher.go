@@ -109,6 +109,14 @@ type Deps struct {
 	// Relaunch starts an elevated copy of this binary and returns its
 	// exit code and everything it printed (disk.RelaunchElevated).
 	Relaunch func(args []string) (exitCode int, log string, err error)
+	// Sudo, off Windows, runs the elevated child itself: a front end
+	// that owns a terminal (core-tui) suspends it and runs `sudo <exe>
+	// <args>` there, so the password prompt and the child's own output
+	// are in front of the person. nil keeps the old answer: the error
+	// carries the exact sudo line to run by hand. The child gets the same
+	// arguments as a Windows one — --yes, because the confirmation was
+	// typed here before this step, and --no-relaunch.
+	Sudo func(args []string) (exitCode int, log string, err error)
 	// Executable is os.Executable, for the printed elevation line.
 	Executable func() (string, error)
 	// GOOS is runtime.GOOS, so the Windows wording can be tested from
@@ -762,7 +770,11 @@ func (f *flash) elevate() (relaunched bool, err error) {
 	if need == disk.NeedNone {
 		return false, nil
 	}
-	if need == disk.NeedSudo || f.o.NoRelaunch {
+	relaunch := f.d.Relaunch
+	if need == disk.NeedSudo {
+		relaunch = f.d.Sudo
+	}
+	if relaunch == nil || f.o.NoRelaunch {
 		// The loop guard. An elevated child is always launched with
 		// --no-relaunch, so a child that for any reason believes it is
 		// not elevated refuses here instead of spawning a third
@@ -773,7 +785,7 @@ func (f *flash) elevate() (relaunched bool, err error) {
 	args := childArgs(f.d.ChildArgs)
 	fmt.Fprintf(f.out, "\nnot elevated: starting an elevated copy of this command.\n"+
 		"  args: %s\n", strings.Join(args, " "))
-	code, log, err := f.d.Relaunch(args)
+	code, log, err := relaunch(args)
 	f.res.Relaunched, f.res.ChildExit, f.res.ChildLog = true, code, log
 	if err != nil {
 		return true, fmt.Errorf("%w: %v", ErrNeedsElevation, err)

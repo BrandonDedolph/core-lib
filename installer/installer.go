@@ -125,6 +125,7 @@ type Deps struct {
 	Confirm    func(prompt string) (string, error)
 	Executable func() (string, error)
 	Relaunch   func(args []string) (exitCode int, log string, err error)
+	Sudo       func(args []string) (exitCode int, log string, err error)
 }
 
 func (d *Deps) setDefaults() {
@@ -258,6 +259,7 @@ func Install(ctx context.Context, o Options, d Deps) (*Result, error) {
 		Confirm:    d.Confirm,
 		Executable: d.Executable,
 		Relaunch:   d.Relaunch,
+		Sudo:       d.Sudo,
 	})
 	res.Flash = fres
 	if ferr != nil {

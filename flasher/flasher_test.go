@@ -940,6 +940,68 @@ func TestElevationDecisionTable(t *testing.T) {
 			t.Errorf("the refusal does not carry the sudo line:\n%v", err)
 		}
 	})
+
+	t.Run("unix with Sudo runs the child after the confirmation", func(t *testing.T) {
+		e := newEnv(t, append([]byte(nil), before...))
+		e.goos, e.elevated = "linux", false
+		var order []string
+		var sudoArgs []string
+		d := e.deps()
+		d.Confirm = func(prompt string) (string, error) {
+			order = append(order, "confirm")
+			target, _ := ConfirmTarget(prompt)
+			return target, nil
+		}
+		d.Sudo = func(args []string) (int, string, error) {
+			order = append(order, "sudo")
+			sudoArgs = args
+			return 0, "", nil
+		}
+		res, err := Flash(context.Background(), Options{Image: path, BackupDir: e.backupDir}, d)
+		if err != nil {
+			t.Fatalf("Flash: %v", err)
+		}
+		if strings.Join(order, ",") != "confirm,sudo" {
+			t.Fatalf("order = %v, want the typed confirmation before sudo", order)
+		}
+		if !res.Relaunched || e.relaunchCalls != 0 {
+			t.Errorf("Relaunched %v, Windows relaunch calls %d", res.Relaunched, e.relaunchCalls)
+		}
+		args := strings.Join(sudoArgs, " ")
+		for _, want := range []string{"flash", "--yes", "--no-relaunch"} {
+			if !strings.Contains(args, want) {
+				t.Errorf("the sudo child args %q lack %q", args, want)
+			}
+		}
+		if e.writeCalls != 0 {
+			t.Error("the parent wrote as well as running the sudo child")
+		}
+	})
+
+	t.Run("a cancelled sudo is a failure, not a write", func(t *testing.T) {
+		e := newEnv(t, append([]byte(nil), before...))
+		e.goos, e.elevated = "linux", false
+		d := e.deps()
+		d.Sudo = func([]string) (int, string, error) { return 1, "", nil }
+		if _, err := Flash(context.Background(), Options{Image: path, Yes: true, BackupDir: e.backupDir}, d); err == nil {
+			t.Fatal("a sudo child that exited 1 reported success")
+		}
+		if e.writeCalls != 0 {
+			t.Error("the parent wrote after sudo failed")
+		}
+	})
+
+	t.Run("no-relaunch refuses even with Sudo", func(t *testing.T) {
+		e := newEnv(t, append([]byte(nil), before...))
+		e.goos, e.elevated = "linux", false
+		d := e.deps()
+		called := false
+		d.Sudo = func([]string) (int, string, error) { called = true; return 0, "", nil }
+		_, err := Flash(context.Background(), Options{Image: path, Yes: true, NoRelaunch: true, BackupDir: e.backupDir}, d)
+		if !errors.Is(err, ErrNeedsElevation) || called {
+			t.Fatalf("--no-relaunch: err %v, sudo called %v — this is the loop guard", err, called)
+		}
+	})
 }
 
 // TestChildArgs pins what the elevated child is told: the user's own
