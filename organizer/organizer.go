@@ -42,8 +42,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/library"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/library"
 )
 
 // Options configure a scan and the apply that follows it. The zero value is

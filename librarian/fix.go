@@ -9,10 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/artfetch"
-	"github.com/BrandonDedolph/core-desktop-app/internal/coreart"
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/organizer"
+	"github.com/BrandonDedolph/core-lib/artfetch"
+	"github.com/BrandonDedolph/core-lib/coreart"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/organizer"
 )
 
 // The two sidecar names, as coreart writes them.

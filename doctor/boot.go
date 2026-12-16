@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // Boot evidence: did the iPod actually start the firmware that was flashed?

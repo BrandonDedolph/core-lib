@@ -25,9 +25,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/id3"
-	"github.com/BrandonDedolph/core-desktop-app/internal/organizer"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/id3"
+	"github.com/BrandonDedolph/core-lib/organizer"
 )
 
 // JobEdit is the job name EditTags reports progress under.

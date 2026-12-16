@@ -51,11 +51,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
-	"github.com/BrandonDedolph/core-desktop-app/internal/disk"
-	"github.com/BrandonDedolph/core-desktop-app/internal/doctor"
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
-	"github.com/BrandonDedolph/core-desktop-app/internal/fwpart"
+	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/disk"
+	"github.com/BrandonDedolph/core-lib/doctor"
+	"github.com/BrandonDedolph/core-lib/firmware"
+	"github.com/BrandonDedolph/core-lib/fwpart"
 )
 
 // Options is the command line, minus the plumbing.

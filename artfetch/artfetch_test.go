@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/BrandonDedolph/core-lib/version"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -180,7 +181,7 @@ func TestMusicBrainzSearchParsesTheRealShape(t *testing.T) {
 	// The User-Agent is not decoration here: MusicBrainz blocks clients
 	// that do not identify themselves.
 	ua, _ := gotUA.Load().(string)
-	if !strings.HasPrefix(ua, "core-app/") || !strings.Contains(ua, "github.com/BrandonDedolph/core-desktop-app") {
+	if !strings.HasPrefix(ua, version.Product+"/") || !strings.Contains(ua, "github.com/"+version.Repo) {
 		t.Errorf("User-Agent = %q", ua)
 	}
 	if len(cands) != 3 {
@@ -513,8 +514,8 @@ func TestNilCacheIsUsable(t *testing.T) {
 
 func TestUserAgentNamesTheProject(t *testing.T) {
 	ua := UserAgent()
-	if !strings.HasPrefix(ua, "core-app/") ||
-		!strings.Contains(ua, "(github.com/BrandonDedolph/core-desktop-app)") {
+	if !strings.HasPrefix(ua, version.Product+"/") ||
+		!strings.Contains(ua, "(github.com/"+version.Repo+")") {
 		t.Errorf("UserAgent() = %q", ua)
 	}
 	if strings.Contains(ua, "  ") || strings.TrimSpace(ua) != ua {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
-	"github.com/BrandonDedolph/core-desktop-app/internal/fwpart"
+	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/fwpart"
 )
 
 // After a verified image write the flasher leaves COREFLSH.TXT on the music

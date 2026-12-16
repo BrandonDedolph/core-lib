@@ -12,9 +12,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/coreart"
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
-	"github.com/BrandonDedolph/core-desktop-app/internal/library"
+	"github.com/BrandonDedolph/core-lib/coreart"
+	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/library"
 )
 
 // The library half, as a person reads it: not the lines CheckVolume prints

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/artfetch"
-	"github.com/BrandonDedolph/core-desktop-app/internal/coreart"
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/librarian"
+	"github.com/BrandonDedolph/core-lib/artfetch"
+	"github.com/BrandonDedolph/core-lib/coreart"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/librarian"
 )
 
 // replaceArt answers every album with one cover, without a network.

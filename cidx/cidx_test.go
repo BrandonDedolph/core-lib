@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/library"
+	"github.com/BrandonDedolph/core-lib/library"
 )
 
 func sample() []Record {

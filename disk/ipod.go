@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/fwpart"
+	"github.com/BrandonDedolph/core-lib/fwpart"
 )
 
 // The tested-hardware window.

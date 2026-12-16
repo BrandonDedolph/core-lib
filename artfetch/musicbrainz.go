@@ -35,7 +35,7 @@ const MusicBrainzInterval = time.Second
 //
 // Two rules the service states and this honours: a descriptive
 // User-Agent naming the application and a contact URL (Client.UserAgent,
-// "core-app/<version> (github.com/BrandonDedolph/core-desktop-app)"), and at
+// "<version.Product>/<version> (github.com/<version.Repo>)"), and at
 // most one request a second.
 //
 // The front-500 answers with two redirects — coverartarchive.org to

@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
+	"github.com/BrandonDedolph/core-lib/firmware"
 )
 
 // --- a synthetic partition built from the measured device facts ------

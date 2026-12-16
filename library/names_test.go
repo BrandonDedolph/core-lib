@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/testutil"
+	"github.com/BrandonDedolph/core-lib/testutil"
 )
 
 // repoRoot locates the firmware repository through testutil.CoreRepo:

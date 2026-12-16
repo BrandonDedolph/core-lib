@@ -56,7 +56,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/version"
+	"github.com/BrandonDedolph/core-lib/version"
 )
 
 // Limits on one fetched image. MinPixels rejects the placeholder and
@@ -196,7 +196,7 @@ func UserAgent() string {
 	if v == "" {
 		v = "(devel)"
 	}
-	return "core-app/" + v + " (github.com/BrandonDedolph/core-desktop-app)"
+	return version.Product + "/" + v + " (github.com/" + version.Repo + ")"
 }
 
 // New returns a client with both providers, the shared cache and the

@@ -34,7 +34,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
+	"github.com/BrandonDedolph/core-lib/firmware"
+	"github.com/BrandonDedolph/core-lib/version"
 )
 
 // DefaultRepo is where the FIRMWARE's releases live: `core update`, the
@@ -42,9 +43,9 @@ import (
 // overrides it). It is a separate repository from this one.
 const DefaultRepo = "BrandonDedolph/core-firmware"
 
-// AppRepo is where this program's own releases live: the window's "is
-// there a newer app?" check reads it.
-const AppRepo = "BrandonDedolph/core-desktop-app"
+// AppRepo is where this program's own releases live: the "is there a newer
+// app?" check reads it. It is version.Repo, which the front end sets.
+func AppRepo() string { return version.Repo }
 
 // BaseURL is the GitHub API root. It is a package variable so the tests
 // can point the whole package at an httptest server; no test in this

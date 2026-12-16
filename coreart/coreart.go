@@ -48,8 +48,8 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/id3"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/id3"
 	xdraw "golang.org/x/image/draw"
 )
 

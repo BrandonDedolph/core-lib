@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
+	"github.com/BrandonDedolph/core-lib/firmware"
 )
 
 // No test in this file touches the network. Every one of them points a

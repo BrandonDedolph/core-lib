@@ -19,11 +19,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/artfetch"
-	"github.com/BrandonDedolph/core-desktop-app/internal/coreart"
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/library"
-	"github.com/BrandonDedolph/core-desktop-app/internal/organizer"
+	"github.com/BrandonDedolph/core-lib/artfetch"
+	"github.com/BrandonDedolph/core-lib/coreart"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/library"
+	"github.com/BrandonDedolph/core-lib/organizer"
 )
 
 // Nothing in this file touches the network: the one provider is pointed at an

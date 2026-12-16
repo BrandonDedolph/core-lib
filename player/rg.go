@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	coreflac "github.com/BrandonDedolph/core-desktop-app/internal/flac"
+	coreflac "github.com/BrandonDedolph/core-lib/flac"
 )
 
 // ReplayGain, the firmware's way, ported line for line so the app and the

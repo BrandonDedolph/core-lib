@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // The fixtures are CORELOG.BIN images built with the firmware's block format

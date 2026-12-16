@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/testutil"
+	"github.com/BrandonDedolph/core-lib/testutil"
 )
 
 // The embedded map must be the firmware repo's tools/artist_genres.json byte for byte,

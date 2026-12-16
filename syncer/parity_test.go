@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/cidx"
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/cidx"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // TestMCPlanAgainstEmptyDevice runs the planner over the real library and

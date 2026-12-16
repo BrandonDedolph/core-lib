@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
+	"github.com/BrandonDedolph/core-lib/flac"
 )
 
 // --- fixtures ---------------------------------------------------------------

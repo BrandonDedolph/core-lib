@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/testutil"
+	"github.com/BrandonDedolph/core-lib/testutil"
 )
 
 func lookTool(name string) string {

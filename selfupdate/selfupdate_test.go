@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/ghrelease"
+	"github.com/BrandonDedolph/core-lib/ghrelease"
 )
 
 // --- asset picking ------------------------------------------------------

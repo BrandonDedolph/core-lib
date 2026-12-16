@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/id3"
-	"github.com/BrandonDedolph/core-desktop-app/internal/organizer"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/id3"
+	"github.com/BrandonDedolph/core-lib/organizer"
 )
 
 // flacAudio hashes a FLAC file's audio frames: everything after the last

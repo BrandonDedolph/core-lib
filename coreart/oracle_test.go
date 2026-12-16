@@ -14,7 +14,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
+	"github.com/BrandonDedolph/core-lib/flac"
 )
 
 // The art oracle: hold this package's pipeline to tools/coreart.py's, which is

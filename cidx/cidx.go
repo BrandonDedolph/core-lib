@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"hash/crc32"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/library"
+	"github.com/BrandonDedolph/core-lib/library"
 )
 
 // Sizes and versions, mirroring core/library/idx.h.

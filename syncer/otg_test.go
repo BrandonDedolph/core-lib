@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // The On-The-Go files are the only ones on the volume the DEVICE writes and

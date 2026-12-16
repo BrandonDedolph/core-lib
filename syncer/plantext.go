@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // The plan has one printer. `core sync --dry-run` prints it (WritePlan) and

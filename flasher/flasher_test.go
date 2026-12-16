@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/disk"
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
-	"github.com/BrandonDedolph/core-desktop-app/internal/fwpart"
+	"github.com/BrandonDedolph/core-lib/disk"
+	"github.com/BrandonDedolph/core-lib/firmware"
+	"github.com/BrandonDedolph/core-lib/fwpart"
 )
 
 // --- the synthetic device --------------------------------------------

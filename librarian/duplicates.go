@@ -30,8 +30,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/artfetch"
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
+	"github.com/BrandonDedolph/core-lib/artfetch"
+	"github.com/BrandonDedolph/core-lib/flac"
 )
 
 // DuplicateSlack is how far apart two lengths may be and still be the same

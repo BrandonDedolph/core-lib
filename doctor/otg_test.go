@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // Everything On-The-Go can be wrong about is INVISIBLE on the device: a

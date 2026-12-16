@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
-	"github.com/BrandonDedolph/core-desktop-app/internal/library"
+	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/library"
 )
 
 // PlaylistExts are the two extensions the firmware lists

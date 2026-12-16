@@ -1,4 +1,6 @@
-// Package version exposes the build version of the core CLI.
+// Package version exposes the build version and the identity of the program
+// linking core-lib: each front end (core, core-app, core-tui) sets Product and
+// Repo in its main before doing anything else.
 //
 // At build time the linker stamps these via -ldflags. Without
 // stamping the strings remain "(devel)" and "unknown".
@@ -18,6 +20,14 @@ var (
 
 	// Date is the build date (RFC3339), or "unknown".
 	Date = "unknown"
+
+	// Product names the program in the User-Agent the cover-art lookups
+	// send ("core-app", "core-tui").
+	Product = "core-lib"
+
+	// Repo is the owner/name of the repository the program's own releases
+	// come from: the "is there a newer version?" check reads it.
+	Repo = "BrandonDedolph/core-lib"
 )
 
 // Full returns a human-readable version string for the --version flag.

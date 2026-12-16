@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/artfetch"
+	"github.com/BrandonDedolph/core-lib/artfetch"
 )
 
 // ProviderFile is the Candidate.Provider of a cover file in the album folder;

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
+	"github.com/BrandonDedolph/core-lib/firmware"
 )
 
 // --- the Apple-shaped partition --------------------------------------

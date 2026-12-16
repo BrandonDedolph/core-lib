@@ -33,7 +33,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/ghrelease"
+	"github.com/BrandonDedolph/core-lib/ghrelease"
 )
 
 // The two programs a release carries, by the stem of their asset names.

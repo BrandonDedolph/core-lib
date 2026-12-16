@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/devicefs"
+	"github.com/BrandonDedolph/core-lib/devicefs"
 )
 
 // Eject stamps the iPod's clock and then hands the volume back to the OS.

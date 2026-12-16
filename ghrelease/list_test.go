@@ -3,6 +3,7 @@ package ghrelease
 import (
 	"context"
 	"errors"
+	"github.com/BrandonDedolph/core-lib/version"
 	"testing"
 	"time"
 )
@@ -49,8 +50,8 @@ func TestLatestAppFromItsOwnList(t *testing.T) {
 }
 
 func TestReposAreTheTwoRepositories(t *testing.T) {
-	if DefaultRepo != "BrandonDedolph/core-firmware" || AppRepo != "BrandonDedolph/core-desktop-app" {
-		t.Errorf("DefaultRepo = %q, AppRepo = %q", DefaultRepo, AppRepo)
+	if DefaultRepo != "BrandonDedolph/core-firmware" || AppRepo() != version.Repo {
+		t.Errorf("DefaultRepo = %q, AppRepo() = %q", DefaultRepo, AppRepo())
 	}
 }
 

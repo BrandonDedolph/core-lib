@@ -26,7 +26,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
+	"github.com/BrandonDedolph/core-lib/flac"
 )
 
 // Bounds. A tag past maxTagBytes is a corrupt size, not a tag; a frame past

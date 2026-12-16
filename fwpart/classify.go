@@ -3,7 +3,7 @@ package fwpart
 import (
 	"fmt"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/firmware"
+	"github.com/BrandonDedolph/core-lib/firmware"
 )
 
 // What is on the firmware partition, and what a write does to the OSOS

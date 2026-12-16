@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/BrandonDedolph/core-desktop-app/internal/flac"
-	"github.com/BrandonDedolph/core-desktop-app/internal/testutil"
+	"github.com/BrandonDedolph/core-lib/flac"
+	"github.com/BrandonDedolph/core-lib/testutil"
 )
 
 // twoByTwoPNG is the smallest picture with a distinct colour in every corner:
