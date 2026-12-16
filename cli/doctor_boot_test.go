@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/disk"
+	"github.com/spf13/cobra"
 )
 
 // writeBootLog replaces the volume's CORELOG.BIN with an 8-block log whose
@@ -111,6 +114,7 @@ func TestDoctorBoot(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			noDevice(t)
 			vol := syntheticVolume(t, 12, nil)
 			tc.setup(t, vol)
 			out, _, err := runCore(t, "doctor", "--boot", "--volume", vol)
@@ -141,4 +145,15 @@ func TestDoctorPrintsTheBootSection(t *testing.T) {
 	if v < 0 || b < v {
 		t.Errorf("no boot section after the volume section:\n%s", out)
 	}
+}
+
+// noDevice makes the device lookup find nothing, as on a machine with no
+// iPod attached, so a test reads only the volume it built.
+func noDevice(t *testing.T) {
+	t.Helper()
+	prev := selectDevice
+	selectDevice = func(*cobra.Command) (disk.IPod, error) {
+		return disk.IPod{}, errors.New("no iPod found (test)")
+	}
+	t.Cleanup(func() { selectDevice = prev })
 }

@@ -25,7 +25,10 @@ import (
 // elevated command line to run, and "no iPod found" carries the two
 // things that are actually wrong 90 % of the time (not in disk mode,
 // not plugged into a port that carries data).
-func selectDevice(cmd *cobra.Command) (disk.IPod, error) {
+// selectDevice is a variable so a test can stand in for the real disk:
+// one that reads whatever iPod is plugged into the machine running the
+// tests passes or fails by what is attached.
+var selectDevice = func(cmd *cobra.Command) (disk.IPod, error) {
 	pod, err := disk.SelectIPod(deviceFlag(cmd))
 	if err != nil {
 		return disk.IPod{}, decorateDeviceError(err)

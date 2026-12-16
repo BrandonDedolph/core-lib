@@ -343,6 +343,11 @@ func TestInstallHasItsFlags(t *testing.T) {
 // With nothing plugged in, `install` must fail the way every other
 // device command does: with the thing to try next.
 func TestInstallWithoutADeviceExplainsItself(t *testing.T) {
+	// This one reads the real disks on purpose: the wording under test is
+	// what the disk layer says when nothing is attached.
+	if pods, _ := disk.FindIPods(); len(pods) > 0 {
+		t.Skip("this machine has an iPod attached")
+	}
 	_, _, err := runCore(t, "install", "--yes", "--dry-run")
 	if err == nil {
 		t.Skip("this machine has something that identifies as an iPod attached")
