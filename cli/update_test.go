@@ -431,3 +431,23 @@ func TestUpdateHasItsFlags(t *testing.T) {
 		t.Errorf("--repo default = %q, want %q", got, ghrelease.DefaultRepo)
 	}
 }
+
+// A development build past the latest release is not "out of date": a
+// plain update writes nothing; --tag still may.
+func TestUpdateDoesNotGoBackwards(t *testing.T) {
+	g := newFakeGitHub(t)
+	g.publish(releaseV013(g, ipodFile(t, plausibleImage(8192))))
+	stubDeviceVersion(t, "v0.1.3 (build v0.1.3-9-gb2dac80)", nil)
+	isolateCache(t)
+	flash := captureFlash(t)
+	out, _, err := runCore(t, "update", "--yes", "--repo", "owner/name")
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if flash.Called {
+		t.Fatal("update wrote the older release over a newer build")
+	}
+	if !strings.Contains(out, "newer than the latest release") {
+		t.Errorf("did not say why:\n%s", out)
+	}
+}

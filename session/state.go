@@ -935,8 +935,22 @@ func (s *State) UpdateAvailable() bool {
 	if !s.Release.Checked || s.Release.Tag == "" || s.Release.Err != "" {
 		return false
 	}
-	return InstalledTag(s.Device.Firmware) != s.Release.Tag
+	return CompareFirmware(s.Device.Firmware, s.Release.Tag) < 0
 }
+
+// FirmwareAhead reports that the iPod runs a build newer than the latest
+// release — a development build, N commits past its tag. Update is not
+// offered then: it would go backwards.
+func (s *State) FirmwareAhead() bool {
+	if !s.Release.Checked || s.Release.Tag == "" || s.Release.Err != "" {
+		return false
+	}
+	return CompareFirmware(s.Device.Firmware, s.Release.Tag) > 0
+}
+
+// CompareFirmware orders the firmware on the iPod against a release tag;
+// see fwpart.CompareVersionText.
+func CompareFirmware(firmware, tag string) int { return fwpart.CompareVersionText(firmware, tag) }
 
 // Busy reports whether a job is running. Every button except Cancel is
 // disabled while it is true.

@@ -36,6 +36,11 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
   - It never removes anything, and it leaves playlists alone.
   - A folder not named "Artist - Album" is named from its tags.
   - It refuses an iPod with music but no index, where a partial index would hide the rest.
+- **Update never goes backwards.** A development build past the latest release
+  (`v0.4.1-9-g…`) used to be offered that release as an "update", which would have been a
+  downgrade. `fwpart.CompareVersionText` orders installed firmware against a tag, and
+  `State.UpdateAvailable`, the new `State.FirmwareAhead` and `core update` all use it.
+  `--tag` still writes a named release on purpose.
 - **The sync preview says what happens to albums not in the folder.** Their files stay, but the
   rebuilt index leaves them out, so the iPod stops listing them. It used to say they "stay".
 - **Firmware writes off Windows can run under sudo** (`flasher.Deps.Sudo`,

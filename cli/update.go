@@ -170,7 +170,18 @@ func runUpdate(cmd *cobra.Command, o updateOptions) error {
 	// specific version by name is asking for it to be written, which is
 	// how a device that took a bad flash of the current version gets
 	// the good one back.
-	if installed != "" && installed == rel.Tag {
+	// A development build past the latest release: "updating" would go
+	// backwards. --tag names the release on purpose and may.
+	if installed != "" && fwpart.CompareVersionText(installed, rel.Tag) > 0 {
+		if o.Tag == "" {
+			fmt.Fprintf(out, "\nnothing to do: the device runs %s, which is newer than the latest release %s.\n"+
+				"Pass --tag %s to write that release anyway.\n", installed, rel.Tag, rel.Tag)
+			return nil
+		}
+		fmt.Fprintf(out, "\nthe device runs %s, newer than %s; --tag was given, so %s will be written.\n",
+			installed, rel.Tag, rel.Tag)
+	}
+	if installed != "" && fwpart.CompareVersionText(installed, rel.Tag) == 0 {
 		if o.Tag == "" {
 			fmt.Fprintf(out, "\nalready up to date: the device runs %s, which is the latest release.\n"+
 				"Pass --tag %s to write it again anyway.\n", rel.Tag, rel.Tag)
@@ -374,9 +385,14 @@ func deviceFirmwareVersion(cmd *cobra.Command) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	v, _, found := fwpart.FindVersion(body)
+	v, build, found := fwpart.FindVersion(body)
 	if !found {
 		return "", nil
+	}
+	if build != "" && build != v {
+		// The build says whether a vX.Y.Z image is that release or a
+		// development build past it; the update decision needs it.
+		return v + " (build " + build + ")", nil
 	}
 	return v, nil
 }
