@@ -149,6 +149,10 @@ const (
 	EventWarning
 	// EventDone is the last event: the sync finished.
 	EventDone
+	// EventFile starts copying one file. Done and Of are bytes of the whole
+	// copy, so a front end can show real progress inside an album, which
+	// EventAlbum only reports at its end. (Last, to keep the others' values.)
+	EventFile
 )
 
 // Event is one progress notification.
@@ -165,6 +169,9 @@ type Event struct {
 	Art string
 
 	Message string // EventWarning
+
+	File     string // EventFile: the file's name on the device
+	Done, Of int64  // EventFile: bytes copied so far, of the whole copy
 }
 
 // FileOp is one track: where it comes from, where it goes, and why the plan

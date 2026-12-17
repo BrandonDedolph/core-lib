@@ -596,6 +596,7 @@ func (b *RealBackend) Sync(ctx context.Context, o syncer.Options, emit func(Even
 	}
 
 	total := plan.Albums
+	byBytes := float32(-1) // the last byte fraction a file event gave
 	o.Progress = func(e syncer.Event) {
 		switch e.Kind {
 		case syncer.EventPhase:
@@ -608,8 +609,19 @@ func (b *RealBackend) Sync(ctx context.Context, o syncer.Options, emit func(Even
 			}
 			line := fmt.Sprintf("%s  [%d/%d] %s — %d copied, %d skipped, %d renamed, art %s",
 				stamp(time.Now()), e.Index, e.Total, e.Album, e.Copied, e.Skipped, e.Renamed, e.Art)
+			if plan.CopyBytes > 0 {
+				pct = byBytes // the file events carry the bar, by bytes
+			}
 			emit(Event{Kind: EventProgress, Text: e.Album, Pct: pct})
 			emit(Event{Kind: EventLog, Text: line})
+		case syncer.EventFile:
+			// By bytes: one big album no longer sits at 0% until it ends.
+			pct := float32(-1)
+			if e.Of > 0 {
+				pct = float32(float64(e.Done) / float64(e.Of))
+				byBytes = pct
+			}
+			emit(Event{Kind: EventProgress, Text: fmt.Sprintf("%s — %s (album %d of %d)", e.Album, e.File, e.Index, e.Total), Pct: pct})
 		case syncer.EventWarning:
 			emit(Event{Kind: EventLog, Text: "warning: " + e.Message})
 		case syncer.EventDone:

@@ -184,6 +184,8 @@ func Execute(ctx context.Context, p *Plan, o Options) (*Report, error) {
 			if err := ctx.Err(); err != nil {
 				return rep, err
 			}
+			emit(Event{Kind: EventFile, Album: name, File: filepath.Base(op.Dst),
+				Index: i + 1, Total: len(p.AlbumOrder), Done: rep.CopiedBytes, Of: p.CopyBytes})
 			n, err := copyFile(ctx, op.Src, op.Dst, buf)
 			if err != nil {
 				return rep, fmt.Errorf("copy %s -> %s: %w", op.Src, op.Dst, err)

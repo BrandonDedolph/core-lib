@@ -228,3 +228,26 @@ func TestAddLeavesPlaylistsAlone(t *testing.T) {
 		t.Errorf("an add rewrote a playlist:\nwas %q\nnow %q", before, after)
 	}
 }
+
+// Each copied file is announced before it is copied, with the bytes done
+// so far of the whole copy: a front end can show progress inside an album.
+func TestFileEventsCountTheCopy(t *testing.T) {
+	o := opts(srcTree(t), t.TempDir())
+	var files []Event
+	o.Progress = func(e Event) {
+		if e.Kind == EventFile {
+			files = append(files, e)
+		}
+	}
+	p, _ := syncOnce(t, o)
+	if len(files) != len(p.Copy) || len(files) == 0 {
+		t.Fatalf("%d file events for %d copies", len(files), len(p.Copy))
+	}
+	var prev int64 = -1
+	for _, e := range files {
+		if e.Of != p.CopyBytes || e.Done <= prev || e.Done >= e.Of || e.File == "" || e.Album == "" {
+			t.Errorf("bad file event %+v (copy is %d bytes)", e, p.CopyBytes)
+		}
+		prev = e.Done
+	}
+}

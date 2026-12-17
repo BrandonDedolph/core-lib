@@ -36,6 +36,9 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
   - It never removes anything, and it leaves playlists alone.
   - A folder not named "Artist - Album" is named from its tags.
   - It refuses an iPod with music but no index, where a partial index would hide the rest.
+- **Sync progress by bytes, per file.** `syncer.EventFile` announces each file before it is
+  copied, with the bytes done of the whole copy; session turns it into the progress fraction.
+  A sync of one or two big albums used to sit at 0% until an album finished.
 - **Update never goes backwards.** A development build past the latest release
   (`v0.4.1-9-g…`) used to be offered that release as an "update", which would have been a
   downgrade. `fwpart.CompareVersionText` orders installed firmware against a tag, and
