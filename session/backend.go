@@ -622,6 +622,8 @@ func (b *RealBackend) Sync(ctx context.Context, o syncer.Options, emit func(Even
 				byBytes = pct
 			}
 			emit(Event{Kind: EventProgress, Text: fmt.Sprintf("%s — %s (album %d of %d)", e.Album, e.File, e.Index, e.Total), Pct: pct})
+		case syncer.EventLoudness:
+			emit(Event{Kind: EventProgress, Text: fmt.Sprintf("%s — measuring loudness (album %d of %d)", e.Album, e.Index, e.Total), Pct: byBytes})
 		case syncer.EventWarning:
 			emit(Event{Kind: EventLog, Text: "warning: " + e.Message})
 		case syncer.EventDone:
@@ -631,9 +633,9 @@ func (b *RealBackend) Sync(ctx context.Context, o syncer.Options, emit func(Even
 	rep, err := syncer.Execute(ctx, plan, o)
 	if rep != nil {
 		emit(Event{Kind: EventLog, Text: fmt.Sprintf(
-			"%s  %d copied (%s), %d skipped, %d removed, art %d written / %d kept, index %d bytes",
+			"%s  %d copied (%s), %d skipped, %d removed, art %d written / %d kept, ReplayGain %d tagged / %d kept, index %d bytes",
 			stamp(time.Now()), rep.Copied, disk.HumanSize(rep.CopiedBytes), rep.Skipped,
-			rep.Pruned, rep.ArtWritten, rep.ArtSkipped, rep.IndexBytes)})
+			rep.Pruned, rep.ArtWritten, rep.ArtSkipped, rep.ReplayGainTagged, rep.ReplayGainKept, rep.IndexBytes)})
 	}
 	return plan, err
 }

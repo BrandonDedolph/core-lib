@@ -59,6 +59,32 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
   after the typed confirmation. Without one, the error still carries the line to run.
 - **CI runs the firmware-parity tests** against core-firmware's `main`, and a skip is a failure.
   The library caps test reads `core/app/library.h`, where the firmware keeps them now.
+- **ReplayGain is measured, not trusted** (`loudness`, `syncer` `replaygain.go`, `core sync`,
+  `core replaygain`). The firmware levels playback by each FLAC's ReplayGain tags. Downloads
+  carry placeholder tags: every peak is 1, which stops the firmware ever raising a quiet track,
+  and the "album" gain is a copy of the track gain.
+  - `loudness` measures a FLAC the way libebur128 and ffmpeg do. It is ITU-R BS.1770-4: gated
+    integrated loudness and the sample peak. It agrees with ffmpeg to 0.05 dB on real albums,
+    and the EBU Tech 3341 sine cases are in its tests. An album is measured over all of its
+    blocks together.
+  - The level is -14 LUFS, not ReplayGain's -18, because that is what the tags already in this
+    library use. New albums play as loud as old ones.
+  - Every sync measures every FLAC it copies, or finds already on the iPod, from the source on
+    this computer. Measurements are cached per file, under the user cache directory.
+  - The tags are written into the iPod's copy only. The source is never changed: it may be a
+    download still seeding.
+  - The write is in place, in the file's metadata padding. The copy keeps the source's size and
+    its own time, so the next sync still skips it. `--verify` ignores the ReplayGain tags when
+    it compares. A file with no padding keeps its tags, with one warning per album.
+  - `core replaygain --dst` does the same for songs whose source is not on this computer,
+    reading them off the iPod one at a time. `--no-replaygain` turns it off for a sync.
+- **The doctor reads the cable** (Linux). It warns when the volume was last unplugged without
+  being ejected (the kernel found it dirty when it mounted it), naming the `fsck.vfat -n` to
+  run. It also warns when USB transfers were cut short since the iPod was plugged in.
+  - Apple's disk mode on the 5G/5.5G stops answering after a long run of large reads, and
+    queued writes are lost. On 2026-12-17 that cost five songs their allocation chains.
+  - The warning carries `doctor.IPodMaxSectorsRule`, a udev rule capping transfers at 32 KiB,
+    which stopped it on the same iPod.
 
 **For front ends:** set `version.Product` and `version.Repo` before anything reads them (an
 `init()` in a package your `main` links); they name you in the cover-art User-Agent and say which
@@ -66,3 +92,8 @@ repository your own updates come from. Stamp the `core` you bundle the same way
 (`-X github.com/BrandonDedolph/core-lib/version.Product=<you> -X …version.Repo=<owner/repo>`),
 and publish it in your releases as `core-<os>-<arch>` beside `<you>-<os>-<arch>`, each with a
 `.sha256`: that is what both programs' self-update looks for.
+
+A sync now sends `syncer.EventLoudness` while it measures an album. A session sync turns that into
+progress text; a front end calling `syncer.Execute` itself should show it, or the bar sits still
+while an album is measured. `SyncSettingsFrom` fills `SyncSettings.LoudnessCache`. The doctor's
+volume checks can include `eject` and `usb` lines, so show them like any other check.

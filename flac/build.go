@@ -2,6 +2,7 @@ package flac
 
 import (
 	"encoding/binary"
+	"math"
 	"sort"
 )
 
@@ -26,6 +27,23 @@ func BuildFile(info StreamInfo, tags map[string]string, pics []Picture) []byte {
 // produces). The writer's in-place path needs a fixture that has room and one
 // that has none, and the difference is exactly this block.
 func BuildFileP(info StreamInfo, tags map[string]string, pics []Picture, padding int) []byte {
+	return buildFile(info, tags, pics, padding, nil)
+}
+
+// BuildToneFile is BuildFileP with a 1 kHz sine at dbfs (its peak, against
+// full scale) on every channel instead of silence, written as VERBATIM
+// subframes — so a test can measure loudness, which silence does not have.
+func BuildToneFile(info StreamInfo, tags map[string]string, padding int, dbfs float64) []byte {
+	return buildFile(info, tags, nil, padding, func(rate uint32, bits uint8) func(i uint64) int32 {
+		amp := math.Pow(10, dbfs/20) * float64(int64(1)<<(bits-1)-1)
+		return func(i uint64) int32 {
+			return int32(math.Round(amp * math.Sin(2*math.Pi*1000*float64(i)/float64(rate))))
+		}
+	})
+}
+
+func buildFile(info StreamInfo, tags map[string]string, pics []Picture, padding int,
+	tone func(rate uint32, bits uint8) func(i uint64) int32) []byte {
 	if info.SampleRate == 0 {
 		info.SampleRate = 44100
 	}
@@ -63,7 +81,11 @@ func BuildFileP(info StreamInfo, tags map[string]string, pics []Picture, padding
 		if n > blockSize {
 			n = blockSize
 		}
-		out = append(out, buildFrame(info, uint32(n), frame)...)
+		if tone != nil {
+			out = append(out, buildVerbatimFrame(info, uint32(n), frame, done, tone(info.SampleRate, info.BitsPerSample))...)
+		} else {
+			out = append(out, buildFrame(info, uint32(n), frame)...)
+		}
 		done += n
 	}
 	return out
@@ -143,9 +165,9 @@ func appendU32BE(b []byte, v uint32) []byte {
 //	 1  reserved (0)
 //	 1  blocking strategy: 0 = fixed block size, the coded number is a frame number
 //	 4  block size code: 0b1100 = 4096, 0b0111 = "16 bits follow, holding n-1"
-//	 4  sample rate code: 0b0000 = take it from STREAMINFO
+//	 4  sample rate code: the rate, or 0b0000 = take it from STREAMINFO for an odd one
 //	 4  channel assignment: channels-1, independently coded
-//	 3  sample size code: 0b000 = take it from STREAMINFO
+//	 3  sample size code: the size, or 0b000 = take it from STREAMINFO
 //	 1  reserved (0)
 //	    UTF-8-style coded frame number (1..7 bytes)
 //	    [16 bits of n-1 when the block size code is 0b0111]
@@ -167,10 +189,10 @@ func buildFrame(info StreamInfo, n uint32, frameNumber uint64) []byte {
 	} else {
 		w.write(0xc, 4) // 4096
 	}
-	w.write(0, 4)                       // sample rate from STREAMINFO
-	w.write(uint64(info.Channels-1), 4) // independent channels
-	w.write(0, 3)                       // sample size from STREAMINFO
-	w.write(0, 1)                       // reserved
+	w.write(rateCode(info.SampleRate), 4) // 0 (from STREAMINFO) for an odd rate
+	w.write(uint64(info.Channels-1), 4)   // independent channels
+	w.write(sizeCode(info.BitsPerSample), 3)
+	w.write(0, 1) // reserved
 	w.bytes = append(w.bytes, utf8Number(frameNumber)...)
 	if explicit {
 		w.write(uint64(n-1), 16)
@@ -185,6 +207,85 @@ func buildFrame(info StreamInfo, n uint32, frameNumber uint64) []byte {
 
 	sum := crc16(w.bytes)
 	return append(w.bytes, byte(sum>>8), byte(sum))
+}
+
+// buildVerbatimFrame is buildFrame with VERBATIM subframes (type 0b000001):
+// every sample written out in bits-per-sample bits, two's complement.
+func buildVerbatimFrame(info StreamInfo, n uint32, frameNumber, start uint64, sample func(uint64) int32) []byte {
+	head := buildFrame(info, n, frameNumber)
+	// The header is everything up to and including its CRC-8: rebuild the
+	// frame from it with the subframes replaced.
+	hlen := frameHeaderLen(n, frameNumber)
+	var w bitWriter
+	w.bytes = append(w.bytes, head[:hlen]...)
+	mask := uint64(1)<<info.BitsPerSample - 1
+	for c := uint8(0); c < info.Channels; c++ {
+		w.write(0x02, 8) // VERBATIM subframe header
+		for i := uint64(0); i < uint64(n); i++ {
+			w.write(uint64(uint32(sample(start+i)))&mask, int(info.BitsPerSample))
+		}
+	}
+	w.pad()
+	sum := crc16(w.bytes)
+	return append(w.bytes, byte(sum>>8), byte(sum))
+}
+
+// rateCode and sizeCode spell the rate and sample size out in the frame
+// header, as encoders do. "Take it from STREAMINFO" (code 0) is legal, but
+// github.com/mewkiz/flac — what the loudness package decodes with — reads it
+// as 0 Hz and 0 bits and then fails every frame's CRC, so a fixture the
+// decoder can read has to name them.
+func rateCode(r uint32) uint64 {
+	switch r {
+	case 88200:
+		return 1
+	case 176400:
+		return 2
+	case 192000:
+		return 3
+	case 8000:
+		return 4
+	case 16000:
+		return 5
+	case 22050:
+		return 6
+	case 24000:
+		return 7
+	case 32000:
+		return 8
+	case 44100:
+		return 9
+	case 48000:
+		return 10
+	case 96000:
+		return 11
+	}
+	return 0
+}
+
+func sizeCode(bits uint8) uint64 {
+	switch bits {
+	case 8:
+		return 1
+	case 12:
+		return 2
+	case 16:
+		return 4
+	case 20:
+		return 5
+	case 24:
+		return 6
+	}
+	return 0
+}
+
+// frameHeaderLen is the length buildFrame gives a frame header, CRC-8 included.
+func frameHeaderLen(n uint32, frameNumber uint64) int {
+	l := 4 + len(utf8Number(frameNumber)) + 1
+	if n != 4096 {
+		l += 2
+	}
+	return l
 }
 
 // bitWriter accumulates whole bytes; every call site leaves it byte-aligned

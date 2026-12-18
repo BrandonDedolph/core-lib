@@ -58,6 +58,7 @@ func Root() *cobra.Command {
 		newFixCmd(),
 		newAddCmd(),
 		newSyncCmd(),
+		newReplayGainCmd(),
 		newEjectCmd(),
 		newNameCmd(),
 		newConfigCmd(),

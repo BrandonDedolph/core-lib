@@ -17,6 +17,7 @@ import (
 	"github.com/BrandonDedolph/core-lib/installer"
 	"github.com/BrandonDedolph/core-lib/librarian"
 	"github.com/BrandonDedolph/core-lib/library"
+	"github.com/BrandonDedolph/core-lib/loudness"
 	"github.com/BrandonDedolph/core-lib/organizer"
 	"github.com/BrandonDedolph/core-lib/syncer"
 	"github.com/BrandonDedolph/core-lib/version"
@@ -229,12 +230,23 @@ type SyncSettings struct {
 	Verify    bool
 	Playlists string
 	GenreMap  string
+	// LoudnessCache is the file the ReplayGain measurements are kept in
+	// between syncs; empty measures every album every time.
+	LoudnessCache string
 }
+
+// loudnessCachePath names the measurement cache. A variable so the tests
+// keep theirs out of the user's cache directory.
+var loudnessCachePath = loudness.DefaultCachePath
 
 // SyncSettingsFrom reads them out of a Config.
 func SyncSettingsFrom(c Config) SyncSettings {
-	return SyncSettings{Verify: c.VerifySync, Playlists: strings.TrimSpace(c.PlaylistsDir),
+	s := SyncSettings{Verify: c.VerifySync, Playlists: strings.TrimSpace(c.PlaylistsDir),
 		GenreMap: strings.TrimSpace(c.GenreMap)}
+	if p, err := loudnessCachePath(); err == nil {
+		s.LoudnessCache = p
+	}
+	return s
 }
 
 // Options is the syncer.Options a sync runs with. A genre map that does
@@ -242,6 +254,9 @@ func SyncSettingsFrom(c Config) SyncSettings {
 func (s SyncSettings) Options(src, dst string, emit func(Event)) syncer.Options {
 	o := syncer.Options{Src: src, Dst: dst, GenreMap: library.GenreMapEmbedded,
 		Verify: s.Verify, Playlists: s.Playlists}
+	if s.LoudnessCache != "" {
+		o.Loudness = loudness.OpenCache(s.LoudnessCache)
+	}
 	if s.GenreMap != "" {
 		if _, err := library.LoadGenreMap(s.GenreMap); err != nil {
 			emit(Event{Kind: EventLog, Text: "genre map: " + FirstLine(err.Error()) + "; using the built-in one"})

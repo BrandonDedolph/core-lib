@@ -40,7 +40,9 @@ import (
 	"github.com/BrandonDedolph/core-lib/cidx"
 	"github.com/BrandonDedolph/core-lib/coreart"
 	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/flac"
 	"github.com/BrandonDedolph/core-lib/library"
+	"github.com/BrandonDedolph/core-lib/loudness"
 )
 
 // MTimeSlack is how far apart a source's and a destination's modification
@@ -129,6 +131,15 @@ type Options struct {
 	// <Src>/Playlists.
 	Playlists string
 
+	// NoReplayGain leaves the device's FLACs with whatever ReplayGain tags
+	// they have. Without it every FLAC the sync copies or finds on the
+	// device is measured from its source and tagged (see replaygain.go).
+	NoReplayGain bool
+	// Loudness caches the measurements between syncs; nil measures every
+	// album every time. The command line and the apps pass
+	// loudness.OpenCache(loudness.DefaultCachePath()).
+	Loudness *loudness.Cache
+
 	// Progress, when set, is called with one Event per album and per phase.
 	Progress func(Event)
 }
@@ -153,6 +164,9 @@ const (
 	// copy, so a front end can show real progress inside an album, which
 	// EventAlbum only reports at its end. (Last, to keep the others' values.)
 	EventFile
+	// EventLoudness starts measuring one album's loudness for its
+	// ReplayGain tags (replaygain.go). Album, Index and Total are set.
+	EventLoudness
 )
 
 // Event is one progress notification.
@@ -177,10 +191,13 @@ type Event struct {
 // FileOp is one track: where it comes from, where it goes, and why the plan
 // put it in the list it is in.
 type FileOp struct {
-	Src     string    `json:"src"`
-	Dst     string    `json:"dst"`
-	Device  string    `json:"device"` // "Music/<folder>/<name>", for display
-	Album   string    `json:"album"`  // the album's DeviceFolder
+	Src    string `json:"src"`
+	Dst    string `json:"dst"`
+	Device string `json:"device"` // "Music/<folder>/<name>", for display
+	Album  string `json:"album"`  // the album's DeviceFolder
+	// Source is the source track when Src is not: a rename's Src is the
+	// file already on the device it moves.
+	Source  string    `json:"source,omitempty"`
 	Size    int64     `json:"size"`
 	ModTime time.Time `json:"mtime"`
 	Reason  string    `json:"reason"`
@@ -517,6 +534,7 @@ func MakePlan(o Options, scan *library.Scan) (*Plan, error) {
 					if same, cw, _, err := unchanged(t.SrcPath, oldPath, si, oi, o.Verify); err == nil && same {
 						claimed[old] = true
 						keep.add(oldPath) // do not prune what we are about to move
+						op.Source = t.SrcPath
 						op.Src = oldPath
 						op.Reason = fmt.Sprintf("already on the device as %q", old)
 						op.Why = cw
@@ -730,7 +748,17 @@ func unchanged(src, dst string, si, di os.FileInfo, verify bool) (bool, CopyWhy,
 
 // sameContent compares two files by SHA-256. Content, not a timestamp, is the
 // only thing --verify is allowed to trust.
+//
+// A FLAC that differs only in its ReplayGain tags (and the padding they took)
+// is the same file: those are the tags the sync itself writes into the copy,
+// and without this every --verify would send the library again.
 func sameContent(a, b string) (bool, error) {
+	if strings.EqualFold(filepath.Ext(a), ".flac") && strings.EqualFold(filepath.Ext(b), ".flac") {
+		if same, err := flac.SameExcept(a, b, isReplayGainKey); err == nil {
+			return same, nil
+		}
+		// Not a FLAC the parser can read: fall back to the bytes.
+	}
 	ha, err := fileHash(a)
 	if err != nil {
 		return false, err

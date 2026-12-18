@@ -14,6 +14,7 @@ package flac
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 )
@@ -254,4 +255,54 @@ func editComments(body []byte, want map[string][]string, spell map[string]string
 		out = append(out, raw...)
 	}
 	return append(out, vc.tail...), nil
+}
+
+// ReadComments is ReadTagValues reading only what it needs: each block's
+// header, and the body of the comment blocks. A PICTURE block (often a
+// megabyte of cover) is seeked past, not read. A sync checks the tags of
+// every song on the iPod with it, and disk mode does not survive long runs
+// of large reads.
+func ReadComments(path string) (map[string][]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var marker [4]byte
+	if _, err := io.ReadFull(f, marker[:]); err != nil || string(marker[:]) != "fLaC" {
+		return nil, fmt.Errorf("%s: %w", path, ErrNotFLAC)
+	}
+	out := map[string][]string{}
+	for n := 0; ; n++ {
+		var hdr [blockHeaderLen]byte
+		if _, err := io.ReadFull(f, hdr[:]); err != nil {
+			return nil, fmt.Errorf("%s: flac: truncated metadata block header %d: %w", path, n, shortErr(err))
+		}
+		last := hdr[0]&0x80 != 0
+		typ := hdr[0] & 0x7f
+		length := int64(hdr[1])<<16 | int64(hdr[2])<<8 | int64(hdr[3])
+		if typ == blockVorbisComment {
+			if length > MaxBlockSize {
+				return nil, fmt.Errorf("%s: flac: comment block is %d bytes, over the %d byte cap", path, length, MaxBlockSize)
+			}
+			body := make([]byte, length)
+			if _, err := io.ReadFull(f, body); err != nil {
+				return nil, fmt.Errorf("%s: flac: truncated comment block: %w", path, shortErr(err))
+			}
+			vc, err := splitComments(body)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			for _, raw := range vc.comments {
+				if k, v, ok := commentKV(raw); ok {
+					out[k] = append(out[k], v)
+				}
+			}
+		} else if _, err := f.Seek(length, io.SeekCurrent); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if last {
+			return out, nil
+		}
+	}
 }

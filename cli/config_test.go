@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 	}
 	missing := filepath.Join(dir, "core", "config.json")
 	nameConfigPath = func() (string, error) { return missing, nil }
+	loudnessCachePath = func() (string, error) { return filepath.Join(dir, "loudness.json"), nil }
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

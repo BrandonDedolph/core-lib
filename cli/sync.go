@@ -7,9 +7,14 @@ import (
 	"io"
 
 	"github.com/BrandonDedolph/core-lib/devicefs"
+	"github.com/BrandonDedolph/core-lib/loudness"
 	"github.com/BrandonDedolph/core-lib/syncer"
 	"github.com/spf13/cobra"
 )
+
+// loudnessCachePath names the ReplayGain measurement cache; the tests point
+// it at a temporary directory.
+var loudnessCachePath = loudness.DefaultCachePath
 
 // newSyncCmd builds "core sync": the whole device state in one command.
 //
@@ -51,7 +56,13 @@ match one source tree: each FOLDER is an album, or a folder of albums. A
 plain sync builds the index from --src alone, so albums on the iPod that
 are not in it stay as files but drop out of the iPod's library; --add
 keeps every album already there in the index. It never removes anything.
-An album folder not named "Artist - Album" is named from its tags.`,
+An album folder not named "Artist - Album" is named from its tags.
+
+Every FLAC copied, or already on the iPod, gets ReplayGain tags measured
+from its source (EBU R128, to -14 LUFS, the level downloads are tagged
+to), written into the iPod's copy only; the source is never changed. The
+measurements are cached, so a re-sync measures only what changed.
+--no-replaygain leaves the tags alone.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if add, _ := cmd.Flags().GetBool("add"); add {
 				if len(args) == 0 {
@@ -78,6 +89,11 @@ An album folder not named "Artist - Album" is named from its tags.`,
 			}
 			if !cmd.Flags().Changed("genre-map") {
 				o.GenreMap = resolveGenreMap(cmd)
+			}
+			if !o.NoReplayGain && !o.DryRun {
+				if p, err := loudnessCachePath(); err == nil {
+					o.Loudness = loudness.OpenCache(p)
+				}
 			}
 
 			scan, err := syncer.ScanSource(o)
@@ -139,6 +155,7 @@ An album folder not named "Artist - Album" is named from its tags.`,
 	f.BoolVar(&o.Prune, "prune", false, "Remove everything under Music/ that is not in the source (needs --yes)")
 	f.BoolVar(&o.Yes, "yes", false, "Confirm the deletions --prune listed")
 	f.BoolVar(&o.NoArt, "no-art", false, "Do not touch the art sidecars (existing ones are left alone)")
+	f.BoolVar(&o.NoReplayGain, "no-replaygain", false, "Leave the iPod's FLACs with the ReplayGain tags they have instead of measuring them")
 	f.BoolVar(&o.ArtRefresh, "art-refresh", false, "Re-render folder.art and folder.thm even when the ones on the device are valid")
 	f.StringVar(&o.GenreMap, "genre-map", "", "JSON artist -> genre map; pass '' for tag genres only (default: genre_map in core config, else the built-in map, or tools/artist_genres.json when run inside the repo)")
 	f.StringVar(&o.Playlists, "playlists", "", "Folder of .m3u8/.m3u playlists (default: playlists_dir in core config, else <src>/Playlists)")
@@ -195,6 +212,9 @@ func printReport(w io.Writer, r *syncer.Report) {
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "art: %d rendered, %d kept, %d album(s) with no cover\n",
 		r.ArtWritten, r.ArtSkipped, r.ArtMissing)
+	if r.ReplayGainTagged+r.ReplayGainKept > 0 {
+		fmt.Fprintf(w, "ReplayGain: %d tagged, %d already right\n", r.ReplayGainTagged, r.ReplayGainKept)
+	}
 	if r.PlaylistsWritten+r.PlaylistsUnchanged > 0 {
 		fmt.Fprintf(w, "playlists: %d written, %d unchanged, %d entr%s, %d line(s) dropped\n",
 			r.PlaylistsWritten, r.PlaylistsUnchanged, r.PlaylistEntries, ies(r.PlaylistEntries), r.PlaylistDropped)

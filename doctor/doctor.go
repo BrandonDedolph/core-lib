@@ -320,6 +320,7 @@ func CheckVolume(volume string) VolumeReport {
 	checkLog(r, &rep, filepath.Join(volume, devicefs.LogName))
 	checkOTG(r, &rep, filepath.Join(volume, devicefs.OTGName))
 	checkPlaylists(r, &rep, filepath.Join(music, devicefs.PlaylistDir))
+	r.checks = append(r.checks, connectionChecks(volume)...)
 
 	rep.Checks = r.checks
 	return rep

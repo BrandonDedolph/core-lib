@@ -55,7 +55,16 @@ type Options struct {
 	// rewritten. Zero means DefaultPadding. Ignored on the in-place path,
 	// where the padding is whatever space is left over.
 	Padding int
+	// InPlaceOnly refuses any edit the existing metadata region cannot
+	// hold: ErrNoRoom, and the file is not touched. The file's size never
+	// changes under it, which is what a sync that compares sizes needs
+	// from an edit it makes to the device's copy.
+	InPlaceOnly bool
 }
+
+// ErrNoRoom is returned under Options.InPlaceOnly when the edit does not fit
+// the metadata region the file already has.
+var ErrNoRoom = errors.New("flac: no room for the edit without rewriting the file")
 
 func options(opts []Options) Options {
 	var o Options
@@ -287,6 +296,9 @@ func editChain(path string, o Options, edit func([]metaBlock) ([]metaBlock, erro
 	case slack >= blockHeaderLen:
 		region = encodeChain(append(blocks, padBlocks(slack)...))
 	default:
+		if o.InPlaceOnly {
+			return ErrNoRoom
+		}
 		region = encodeChain(append(blocks, metaBlock{typ: blockPadding, body: make([]byte, o.Padding)}))
 		return rewrite(f, &closed, path, c, region)
 	}

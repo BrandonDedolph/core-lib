@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -52,6 +53,11 @@ type Report struct {
 	// playlists that were absent. Both are created once and never reset.
 	OTGCreated      bool `json:"otg_created"`
 	OTGSlotsCreated int  `json:"otg_slots_created"`
+
+	// ReplayGainTagged counts the device FLACs whose ReplayGain tags were
+	// written; ReplayGainKept those that already carried the measured ones.
+	ReplayGainTagged int `json:"replaygain_tagged"`
+	ReplayGainKept   int `json:"replaygain_kept"`
 
 	IndexWritten bool `json:"index_written"`
 	IndexBytes   int  `json:"index_bytes"`
@@ -200,6 +206,26 @@ func Execute(ctx context.Context, p *Plan, o Options) (*Report, error) {
 		ev.Skipped = len(g.skip)
 		for _, op := range g.skip {
 			rep.SkippedBytes += op.Size
+		}
+
+		if !o.NoReplayGain {
+			if err := ctx.Err(); err != nil {
+				return rep, err
+			}
+			emit(Event{Kind: EventLoudness, Album: name, Index: i + 1, Total: len(p.AlbumOrder)})
+			all := append(append(append([]FileOp(nil), g.copy...), g.skip...), g.rename...)
+			rg := replayGainAlbum(all, o.Loudness, runtime.NumCPU())
+			rep.ReplayGainTagged += rg.tagged
+			rep.ReplayGainKept += rg.kept
+			for _, w := range rg.warnings {
+				warn("%s", w)
+			}
+			// Saved as each album finishes, so a sync that fails or is
+			// cancelled later keeps what it measured. (Cheap when nothing
+			// was measured: Save writes only a changed cache.)
+			if err := o.Loudness.Save(); err != nil {
+				warn("loudness cache not saved: %v", err)
+			}
 		}
 
 		switch {
