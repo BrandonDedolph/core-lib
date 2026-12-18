@@ -48,6 +48,9 @@ type Track struct {
 
 	// NumberFrom is where Track came from: "tag", "filename" or "position".
 	NumberFrom string
+	// Unplayable is why the iPod cannot play this file ("96 kHz"), or ""
+	// when it can (see library.Unplayable).
+	Unplayable string
 }
 
 // Album is one source folder ("Album - Artist") and its tracks, in the order
@@ -172,6 +175,11 @@ func ScanTree(src string, o Options) (*Scan, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A mirror copies the folder as it is; it says so when the iPod
+		// will not play what it copies. (Add leaves such an album out.)
+		if why := album.UnplayableText(); why != "" {
+			scan.Warnings = append(scan.Warnings, album.DeviceFolder+": "+why)
+		}
 		scan.Albums = append(scan.Albums, album)
 	}
 	return scan, nil
@@ -282,6 +290,7 @@ func scanAlbum(adir, artistF, albumF string, files []srcFile, o Options, scan *S
 			Track:        trk,
 			DurationS:    p.duration,
 			NumberFrom:   numberFrom,
+			Unplayable:   p.unplayable,
 		}
 		if trk != pos {
 			scan.Drift = append(scan.Drift, t)
@@ -314,6 +323,7 @@ type probed struct {
 	title, artist, album, genre string
 	duration                    uint32
 	track, disc                 int
+	unplayable                  string // Unplayable's reason, "" when it plays
 }
 
 // probeFile reads one file's tags and duration, picking the reader from the
@@ -325,16 +335,19 @@ func probeFile(path string, o Options, scan *Scan) probed {
 		tags map[string]string
 		dur  uint32
 		err  error
+		bad  string
 	)
 	if strings.EqualFold(filepath.Ext(path), ".mp3") {
 		var m *id3.Meta
 		if m, err = o.MP3Meta(path); err == nil {
 			tags, dur = m.Tags, m.DurationSeconds()
+			bad = Unplayable(m.SampleRate, 0, 0)
 		}
 	} else {
 		var m *flac.Meta
 		if m, err = o.Meta(path); err == nil {
 			tags, dur = m.Tags, m.DurationSeconds()
+			bad = Unplayable(m.Info.SampleRate, m.Info.Channels, m.Info.BitsPerSample)
 		}
 	}
 	if err != nil {
@@ -363,8 +376,9 @@ func probeFile(path string, o Options, scan *Scan) probed {
 		genre:    get("genre"),
 		duration: dur,
 		// ffprobe renames TRACKNUMBER -> track and DISCNUMBER -> disc.
-		track: LeadInt(get("tracknumber", "track")),
-		disc:  LeadInt(get("discnumber", "disc")),
+		track:      LeadInt(get("tracknumber", "track")),
+		disc:       LeadInt(get("discnumber", "disc")),
+		unplayable: bad,
 	}
 }
 

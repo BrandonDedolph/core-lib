@@ -11,11 +11,13 @@ import (
 // to the iPod" gets them: each path is either an album (it has audio files,
 // or "Disc N" folders of them) or a folder of albums, one level down.
 //
-// An album's name comes from its folder when the folder says "Artist -
-// Album", as in a library tree. A download rarely does ("Album (2024)
-// [FLAC]"), so otherwise it comes from the first track's tags: the album
-// artist (or artist) and the album. A folder with neither is skipped, and
-// Skipped says why. The same album picked twice is scanned once.
+// An album's name comes from its first track's TAGS: the album artist (or
+// artist) and the album. Never from the folder name: a folder from outside
+// the library may say "Artist - Album" or "Album - Artist" (this library's
+// own order), and reading one as the other put albums on the iPod under
+// their album title as the artist. An album without those tags is left
+// out, and Skipped says why; so is one with songs the iPod cannot play
+// (Album.UnplayableText). The same album picked twice is scanned once.
 func ScanFolders(paths []string, o Options) (*Scan, error) {
 	o = o.withDefaults()
 	scan := &Scan{}
@@ -29,17 +31,18 @@ func ScanFolders(paths []string, o Options) (*Scan, error) {
 		if len(files) == 0 {
 			return nil
 		}
-		artist, album := SplitAlbumArtist(filepath.Base(dir))
-		if artist == "" {
-			artist, album = albumFromTags(files[0].path, o)
-		}
+		artist, album := albumFromTags(files[0].path, o)
 		if artist == "" || album == "" {
-			scan.Skipped = append(scan.Skipped, dir+" (the folder is not named \"Artist - Album\" and the tracks carry no album tags)")
+			scan.Skipped = append(scan.Skipped, dir+" (no album and artist tags: tag the songs, then add it)")
 			return nil
 		}
-		a, err := scanAlbum(dir, artist, album, files, o, scan)
+		a, err := scanAlbum(dir, artist, FatSafe(album), files, o, scan)
 		if err != nil {
 			return err
+		}
+		if why := a.UnplayableText(); why != "" {
+			scan.Skipped = append(scan.Skipped, dir+" ("+why+")")
+			return nil
 		}
 		key := strings.ToLower(a.DeviceFolder)
 		if prev, dup := seen[key]; dup {

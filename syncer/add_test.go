@@ -3,6 +3,8 @@ package syncer
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/BrandonDedolph/core-lib/flac"
 	"os"
 	"path/filepath"
 	"sort"
@@ -176,8 +178,13 @@ func TestAddNeverPrunes(t *testing.T) {
 func TestAddFolderShapes(t *testing.T) {
 	dst := t.TempDir()
 	parent := t.TempDir()
-	writeTrack(t, filepath.Join(parent, "Violet - Artist D"), "Foxtrot.flac",
-		map[string]string{"title": "Foxtrot", "tracknumber": "1"}, nil) // named by its folder
+	// Tagged, in a folder named "Artist - Album": the TAGS name it. Read
+	// as this library's "Album - Artist", the folder would have made
+	// "Continuum (2006)" the artist (what happened on a real iPod).
+	writeTrack(t, filepath.Join(parent, "Artist D - Violet (2006)"), "01 Foxtrot.flac",
+		map[string]string{"title": "Foxtrot", "tracknumber": "1", "artist": "Artist D", "album": "Violet (2006)"}, nil)
+	// No tags: left out, whatever the folder says.
+	writeTrack(t, filepath.Join(parent, "Artist E - Plum"), "track1.flac", map[string]string{"title": "x"}, nil)
 	writeTrack(t, filepath.Join(parent, "untagged rip"), "track1.flac", map[string]string{}, nil)
 	o := addOpts(dst, parent, download(t))
 	scan, err := ScanSource(o)
@@ -189,11 +196,50 @@ func TestAddFolderShapes(t *testing.T) {
 		names = append(names, a.DeviceFolder)
 	}
 	sort.Strings(names)
-	if got := strings.Join(names, " | "); got != "Artist C - Green | Artist D - Violet" {
+	if got := strings.Join(names, " | "); got != "Artist C - Green | Artist D - Violet (2006)" {
 		t.Errorf("albums = %s", got)
 	}
-	if !anyContains(scan.Skipped, "untagged rip") {
-		t.Errorf("the untagged folder was not reported: %v", scan.Skipped)
+	for _, d := range []string{"untagged rip", "Artist E - Plum"} {
+		if !anyContains(scan.Skipped, d) {
+			t.Errorf("%s was not reported as left out: %v", d, scan.Skipped)
+		}
+	}
+}
+
+// Songs the firmware cannot play (it clocks 22.05–48 kHz only) are left
+// out of an add, album and all, with the reason; a mirror sync warns.
+func TestAddLeavesOutWhatTheIPodCannotPlay(t *testing.T) {
+	dst := t.TempDir()
+	hi := filepath.Join(t.TempDir(), "John Mayer - Continuum (2006)")
+	for i, rate := range []uint32{96000, 96000} {
+		p := filepath.Join(hi, fmt.Sprintf("%02d Song.flac", i+1))
+		os.MkdirAll(hi, 0o755)
+		os.WriteFile(p, flac.BuildFile(flac.StreamInfo{SampleRate: rate, Channels: 2, BitsPerSample: 24, TotalSamples: 96000},
+			map[string]string{"title": "Song", "artist": "John Mayer", "album": "Continuum (2006)", "tracknumber": fmt.Sprint(i + 1)}, nil), 0o644)
+	}
+	scan, err := ScanSource(addOpts(dst, hi, download(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scan.Albums) != 1 || scan.Albums[0].DeviceFolder != "Artist C - Green" {
+		t.Errorf("albums: %+v", scan.Albums)
+	}
+	if !anyContains(scan.Skipped, "2 of 2 songs are 96 kHz") {
+		t.Errorf("the 96 kHz album was not left out with its reason: %v", scan.Skipped)
+	}
+
+	// The same folder in a mirror: copied as it is, with a warning.
+	src := t.TempDir()
+	lib := filepath.Join(src, "Continuum (2006) - John Mayer")
+	os.MkdirAll(lib, 0o755)
+	os.WriteFile(filepath.Join(lib, "01 Song.flac"), flac.BuildFile(flac.StreamInfo{SampleRate: 88200, Channels: 2, BitsPerSample: 24, TotalSamples: 88200},
+		map[string]string{"title": "Song", "tracknumber": "1"}, nil), 0o644)
+	ms, err := ScanSource(opts(src, t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms.Albums) != 1 || !anyContains(ms.Warnings, "88.2 kHz") {
+		t.Errorf("mirror: %d albums, warnings %v", len(ms.Albums), ms.Warnings)
 	}
 }
 

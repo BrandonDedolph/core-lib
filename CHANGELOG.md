@@ -36,6 +36,14 @@ The first release: the host side of Core, lifted out of core-desktop-app (where 
   - It never removes anything, and it leaves playlists alone.
   - A folder not named "Artist - Album" is named from its tags.
   - It refuses an iPod with music but no index, where a partial index would hide the rest.
+- **Add to iPod names albums from their tags, and leaves out what the iPod can't play.**
+  - It used to read a folder name with " - " as this library's "Album - Artist". Downloads are
+    usually "Artist - Album", so "John Mayer - Continuum (2006)" went onto the iPod with
+    "Continuum (2006)" as the artist. The album and album artist (or artist) tags now decide,
+    and an album without them is left out, with the reason.
+  - An album with songs the firmware can't play (`library.Unplayable`: rates other than 22.05,
+    24, 32, 44.1 and 48 kHz, more than two channels, 32-bit FLAC) is left out of an add, with
+    the reason. A mirror sync still copies it and warns.
 - **Sync progress by bytes, per file.** `syncer.EventFile` announces each file before it is
   copied, with the bytes done of the whole copy; session turns it into the progress fraction.
   A sync of one or two big albums used to sit at 0% until an album finished.
